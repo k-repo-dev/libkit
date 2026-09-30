@@ -10,6 +10,6 @@ set_target_properties(kit PROPERTIES
     C_STANDARD_REQUIRED ON
     C_EXTENSION OFF
 )
-target_compile_option(kit PRIVATE -Wall -Wextra -Werror)
+target_compile_options(kit PRIVATE -Wall -Wextra -Werror)
 
 add_subdirectory(src)
