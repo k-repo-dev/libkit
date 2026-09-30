@@ -13,3 +13,9 @@ set_target_properties(kit PROPERTIES
 target_compile_options(kit PRIVATE -Wall -Wextra -Werror)
 
 add_subdirectory(src)
+
+option(KIT_BUILD_TESTS "Build libkit tests" ${PROJECT_IS_TOP_LEVEL})
+if(KIT_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
