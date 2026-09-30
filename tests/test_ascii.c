@@ -1,6 +1,6 @@
-#include <ctype.h>
 #include "kit/ascii.h"
 #include "kit_test.h"
+#include <ctype.h>
 
 int main(void)
 {
