@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.21)
+project(libkit VERSION 0.1.0 LANGUAGES C)
+
+add_library(kit)
+add_library(kit::kit ALIAS kit)
+
+target_include_directories(kit PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set_target_properties(kit PROPERTIES
+    C_STANDARD 11
+    C_STANDARD_REQUIRED ON
+    C_EXTENSION OFF
+)
+target_compile_option(kit PRIVATE -Wall -Wextra -Werror)
+
+add_subdirectory(src)
