@@ -1,3 +1,5 @@
+#define _XOPEN_SOURCE 700
+
 #include "kit/ascii.h"
 #include "kit_test.h"
 #include <ctype.h>
@@ -10,5 +12,11 @@ int main(void)
         CHECK_INT(!!kit_isdigit(c), !!isdigit(c));
         CHECK_INT(!!kit_isalnum(c), !!isalnum(c));
     }
+
+    for (int c = -300; c <= 300; c++) {
+        CHECK_INT(!!kit_isascii(c), !!isascii(c));
+    }
+
     return TEST_RESULT();
 }
+#define _XOPEN_SOURCE 700
