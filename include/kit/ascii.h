@@ -1,6 +1,15 @@
 #ifndef KIT_ASCII_H
 #define KIT_ASCII_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 int kit_isalpha(int c);
+int kit_isdigit(int c);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
