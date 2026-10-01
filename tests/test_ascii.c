@@ -19,4 +19,3 @@ int main(void)
 
     return TEST_RESULT();
 }
-#define _XOPEN_SOURCE 700
