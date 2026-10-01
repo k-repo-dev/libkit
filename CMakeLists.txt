@@ -1,6 +1,16 @@
 cmake_minimum_required(VERSION 3.21)
 project(libkit VERSION 0.1.0 LANGUAGES C)
 
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(KIT_SANITIZE "Build with AddressSanitizer and UBSan" OFF)
+if (KIT_SANITIZE)
+    add_compile_options(-fsanitize=address,undefined
+                        -fno-sanitize-recover=all
+                        -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif() 
+
 add_library(kit)
 add_library(kit::kit ALIAS kit)
 
@@ -13,3 +23,9 @@ set_target_properties(kit PROPERTIES
 target_compile_options(kit PRIVATE -Wall -Wextra -Werror)
 
 add_subdirectory(src)
+
+option(KIT_BUILD_TESTS "Build libkit tests" ${PROJECT_IS_TOP_LEVEL})
+if(KIT_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

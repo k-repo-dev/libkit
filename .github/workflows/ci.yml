@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC
+            os: ubuntu-latest
+            cc: gcc
+          - name: Linux Clang
+            os: ubuntu-latest
+            cc: clang
+          - name: macOS Clang
+            os: macos-latest
+            cc: clang
+          - name: Linux Clang + sanitizer
+            os: ubuntu-latest
+            cc: clang
+            cmake_args: -DKIT_SANITIZE=ON
+          - name: Linux GCC shared library
+            os: ubuntu-latest
+            cc: gcc
+            cmake_args: -DBUILD_SHARED_LIBS=ON
+    env:
+      CC: ${{ matrix.cc }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug ${{ matrix.cmake_args }}
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+  format:
+    name: Formatting
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: sudo apt-get update && sudo apt-get install -y clang-format-18
+      - name: Check Formatting
+        run: clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h')
