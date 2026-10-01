@@ -8,6 +8,7 @@ extern "C" {
 int kit_isalpha(int c);
 int kit_isdigit(int c);
 int kit_isalnum(int c);
+int kit_isascii(int c);
 
 #ifdef __cplusplus
 }
