@@ -4,6 +4,7 @@ target_sources(kit PRIVATE
     ascii/kit_isdigit.c
     ascii/kit_isalnum.c
     ascii/kit_isascii.c
+    ascii/kit_isprint.c
 
     #list
 

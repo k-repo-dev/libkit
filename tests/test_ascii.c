@@ -11,6 +11,7 @@ int main(void)
         CHECK_INT(!!kit_isalpha(c), !!isalpha(c));
         CHECK_INT(!!kit_isdigit(c), !!isdigit(c));
         CHECK_INT(!!kit_isalnum(c), !!isalnum(c));
+        CHECK_INT(!!kit_isprint(c), !!isprint(c));
     }
 
     for (int c = -300; c <= 300; c++) {
@@ -19,4 +20,3 @@ int main(void)
 
     return TEST_RESULT();
 }
-#define _XOPEN_SOURCE 700

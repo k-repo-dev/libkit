@@ -9,6 +9,7 @@ int kit_isalpha(int c);
 int kit_isdigit(int c);
 int kit_isalnum(int c);
 int kit_isascii(int c);
+int kit_isprint(int c);
 
 #ifdef __cplusplus
 }
