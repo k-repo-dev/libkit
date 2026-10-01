@@ -1,5 +1,6 @@
 target_sources(kit PRIVATE
-    ascii/kit_alpha.c
+    ascii/kit_isalpha.c \
+    ascii/kit_isdigit.c \
     #list/
     #memory/
     #print/
