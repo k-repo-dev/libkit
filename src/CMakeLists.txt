@@ -13,5 +13,5 @@ target_sources(kit PRIVATE
     #print
 
     #string
-
+    string/kit_strlen.c
 )
