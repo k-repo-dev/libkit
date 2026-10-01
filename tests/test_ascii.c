@@ -8,6 +8,7 @@ int main(void)
     for (int c = -1; c <= 255; c++) {
         CHECK_INT(!!kit_isalpha(c), !!isalpha(c));
         CHECK_INT(!!kit_isdigit(c), !!isdigit(c));
+        CHECK_INT(!!kit_isalnum(c), !!isalnum(c));
     }
     return TEST_RESULT();
 }
