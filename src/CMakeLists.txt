@@ -9,6 +9,7 @@ target_sources(kit PRIVATE
     #list
 
     #memory
+    memory/kit_memset.c
 
     #print
 
