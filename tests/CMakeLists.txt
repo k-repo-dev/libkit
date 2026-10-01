@@ -7,3 +7,5 @@ function(kit_add_test name)
 endfunction()
 
 kit_add_test(test_ascii)
+kit_add_test(test_string)
+kit_add_test(test_memory)
