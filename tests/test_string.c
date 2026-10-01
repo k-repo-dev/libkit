@@ -9,8 +9,8 @@ static const char *cases[] = {
     "two words",
     "line\nbreak\ttab",
     "\xff\xfe high bytes",
-    "a much longer string that goes well past sixteen or thirty-two "
-    "bytes, so it covers more than one machine word",
+    ("a much longer string that goes well past sixteen or thirty-two "
+     "bytes, so it covers more than one machine word"),
 };
 
 #define NCASES (sizeof(cases) / sizeof(cases[0]))
