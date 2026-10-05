@@ -6,7 +6,7 @@ void *kit_memmove(void *dest, const void *src, size_t n)
     const unsigned char *s = src;
 
     if (d < s) {
-        for (size_t i = 0; i < n; n++) {
+        for (size_t i = 0; i < n; i++) {
             d[i] = s[i];
         }
     } else if (d > s) {
