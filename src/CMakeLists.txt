@@ -10,6 +10,7 @@ target_sources(kit PRIVATE
 
     #memory
     memory/kit_memset.c
+    memory/kit_memcpy.c
 
     #print
 

@@ -24,6 +24,31 @@ static void test_memset_case(size_t offset, size_t n, int c)
     }
 }
 
+static void test_memcpy_case(size_t src_off, size_t dst_off, size_t n)
+{
+    unsigned char src[BUF_SIZE];
+    unsigned char src_before[BUF_SIZE];
+    unsigned char expected[BUF_SIZE];
+    unsigned char actual[BUF_SIZE];
+
+    for (size_t i = 0; i < BUF_SIZE; i++) {
+        src[i] = (i % 5 == 0) ? 0 : (unsigned char)(i * 37 + 11);
+        expected[i] = actual[i] = (unsigned char)(i * 7 + 3);
+    }
+    memcpy(src_before, src, BUF_SIZE);
+
+    memcpy(expected + dst_off, src + src_off, n);
+    void *ret = kit_memcpy(actual + dst_off, src + src_off, n);
+
+    CHECK_INT(ret == actual + dst_off, 1);
+    CHECK_INT(memcmp(src, src_before, BUF_SIZE), 0);
+    if (memcmp(expected, actual, BUF_SIZE) != 0) {
+        fprintf(stderr, "kit_memcpy mismatch: src_off=%zu dst_off=%zu n=%zu\n",
+                src_off, dst_off, n);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
     const int values[] = {0, 'A', 255, -1, 0x141};
@@ -39,6 +64,20 @@ int main(void)
         kit_memset(p, 'x', 17);
         free(p);
     }
+
+    for (size_t src_off = 0; src_off < 8; src_off++)
+        for (size_t dst_off = 0; dst_off < 8; dst_off++)
+            for (size_t n = 0; n <= BUF_SIZE - 16; n++)
+                test_memcpy_case(src_off, dst_off, n);
+
+    unsigned char *hs = malloc(17);
+    unsigned char *hd = malloc(17);
+    if (hs != NULL && hd != NULL) {
+        memset(hs, 'k', 17);
+        kit_memcpy(hd, hs, 17);
+    }
+    free(hs);
+    free(hd);
 
     return TEST_RESULT();
 }
