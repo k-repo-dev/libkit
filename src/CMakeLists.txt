@@ -18,4 +18,5 @@ target_sources(kit PRIVATE
     #string
     string/kit_strlen.c
     string/kit_strlcpy.c
+    string/kit_strlcat.c
 )
