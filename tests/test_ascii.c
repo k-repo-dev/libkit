@@ -13,6 +13,7 @@ int main(void)
         CHECK_INT(!!kit_isalnum(c), !!isalnum(c));
         CHECK_INT(!!kit_isprint(c), !!isprint(c));
         CHECK_INT(kit_toupper(c), toupper(c));
+        CHECK_INT(kit_tolower(c), tolower(c));
     }
 
     for (int c = -300; c <= 300; c++) {
