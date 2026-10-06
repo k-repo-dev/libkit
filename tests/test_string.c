@@ -78,11 +78,31 @@ static void test_strlcat_case(size_t dlen, size_t slen, size_t size)
     }
 }
 
+static long long pos(const char *base, const char *p)
+{
+    return p == NULL ? -1 : (long long)(p - base);
+}
+
+static void test_strchr_case(const char *s, int c)
+{
+    long long expected = pos(s, strchr(s, c));
+    long long actual = pos(s, kit_strchr(s, c));
+
+    if (expected != actual) {
+        fprintf(stderr,
+                "kit_strchr mismatch: s=\"%s\" c=%d: got %lld, expected %lld\n",
+                s, c, actual, expected);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
+    // kit_strlen
     for (size_t i = 0; i < NCASES; i++)
         CHECK_INT(kit_strlen(cases[i]), strlen(cases[i]));
 
+    // kit_strlcpy
     for (size_t len = 0; len <= 40; len++)
         for (size_t size = 0; size <= 48; size++)
             test_strlcpy_case(len, size);
@@ -102,6 +122,7 @@ int main(void)
     free(hsrc);
     free(hdst);
 
+    // kit_strlcat
     for (size_t dlen = 0; dlen <= 20; dlen++)
         for (size_t slen = 0; slen <= 20; slen++)
             for (size_t size = 0; size <= 48; size++)
@@ -122,6 +143,32 @@ int main(void)
         CHECK_INT(memcmp(nonul, "abcd", 4), 0);
     }
     free(nonul);
+
+    // kit_strchr
+    char all[256];
+    for (int i = 1; i <= 255; i++)
+        all[i - 1] = (char)i;
+    all[255] = '\0';
+
+    const char *strings[] = {"", "chanterelle", "aaaa", all};
+
+    for (size_t k = 0; k < sizeof strings / sizeof strings[0]; k++)
+        for (int c = -1; c <= 511; c++)
+            test_strchr_case(strings[k], c);
+
+    const char *mush = "chanterelle";
+    CHECK_INT(pos(mush, kit_strchr(mush, 'e')), 5);
+    CHECK_INT(pos(mush, kit_strchr(mush, '\0')), 11);
+    CHECK_INT(pos(mush, kit_strchr(mush, 'z')), -1);
+    CHECK_INT(pos(mush, kit_strchr(mush, 'c')), 0);
+
+    char *hs = malloc(12);
+    if (hs != NULL) {
+        memcpy(hs, "chanterelle", 12);
+        kit_strchr(hs, 'z');
+        kit_strchr(hs, '\0');
+    }
+    free(hs);
 
     return TEST_RESULT();
 }
