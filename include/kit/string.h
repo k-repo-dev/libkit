@@ -2,6 +2,7 @@
 #define KIT_STRING_H
 
 #include <stddef.h>
+#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -9,6 +10,7 @@ extern "C" {
 
 size_t kit_strlen(const char *s);
 size_t kit_strlcpy(char *dst, const char *src, size_t size);
+size_t kit_strlcat(char *dst, const char *src, size_t size);
 
 #ifdef __cplusplus
 }
