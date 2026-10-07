@@ -96,6 +96,20 @@ static void test_strchr_case(const char *s, int c)
     }
 }
 
+static void test_strrchr_case(const char *s, int c)
+{
+    long long expected = pos(s, strrchr(s, c));
+    long long actual = pos(s, kit_strrchr(s, c));
+
+    if (expected != actual) {
+        fprintf(
+            stderr,
+            "kit_strrchr mismatch: s=\"%s\" c=%d: got=%lld, expected=%lld\n", s,
+            c, actual, expected);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
     // kit_strlen
@@ -144,7 +158,7 @@ int main(void)
     }
     free(nonul);
 
-    // kit_strchr
+    // kit_strchr && kit_strrchr
     char all[256];
     for (int i = 1; i <= 255; i++)
         all[i - 1] = (char)i;
@@ -153,20 +167,28 @@ int main(void)
     const char *strings[] = {"", "chanterelle", "aaaa", all};
 
     for (size_t k = 0; k < sizeof strings / sizeof strings[0]; k++)
-        for (int c = -1; c <= 511; c++)
+        for (int c = -1; c <= 511; c++) {
             test_strchr_case(strings[k], c);
+            test_strrchr_case(strings[k], c);
+        }
 
     const char *mush = "chanterelle";
     CHECK_INT(pos(mush, kit_strchr(mush, 'e')), 5);
     CHECK_INT(pos(mush, kit_strchr(mush, '\0')), 11);
     CHECK_INT(pos(mush, kit_strchr(mush, 'z')), -1);
     CHECK_INT(pos(mush, kit_strchr(mush, 'c')), 0);
+    CHECK_INT(pos(mush, kit_strrchr(mush, 'e')), 10);
+    CHECK_INT(pos(mush, kit_strrchr(mush, '\0')), 11);
+    CHECK_INT(pos(mush, kit_strrchr(mush, 'z')), -1);
+    CHECK_INT(pos(mush, kit_strrchr(mush, 'c')), 0);
 
     char *hs = malloc(12);
     if (hs != NULL) {
         memcpy(hs, "chanterelle", 12);
         kit_strchr(hs, 'z');
         kit_strchr(hs, '\0');
+        kit_strrchr(hs, 'z');
+        kit_strrchr(hs, '\0');
     }
     free(hs);
 
