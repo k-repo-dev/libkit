@@ -12,6 +12,7 @@ size_t kit_strlen(const char *s);
 size_t kit_strlcpy(char *dst, const char *src, size_t size);
 size_t kit_strlcat(char *dst, const char *src, size_t size);
 char *kit_strchr(const char *s, int c);
+char *kit_strrchr(const char *s, int c);
 
 #ifdef __cplusplus
 }

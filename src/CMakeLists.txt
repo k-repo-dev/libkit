@@ -22,4 +22,5 @@ target_sources(kit PRIVATE
     string/kit_strlcpy.c
     string/kit_strlcat.c
     string/kit_strchr.c
+    string/kit_strrchr.c
 )
