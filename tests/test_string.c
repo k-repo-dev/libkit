@@ -110,6 +110,25 @@ static void test_strrchr_case(const char *s, int c)
     }
 }
 
+static int sign(int x)
+{
+    return (x > 0) - (x < 0);
+}
+
+static void test_strncmp_case(const char *s1, const char *s2, size_t n)
+{
+    int expected = sign(strncmp(s1, s2, n));
+    int actual = sign(kit_strncmp(s1, s2, n));
+
+    if (expected != actual) {
+        fprintf(stderr,
+                "kit_strncmp mismatch: s1=\"%s\" s2=\"%s\" n=%zu: got %d, "
+                "expected %d\n",
+                s1, s2, n, actual, expected);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
     // kit_strlen
@@ -191,6 +210,41 @@ int main(void)
         kit_strrchr(hs, '\0');
     }
     free(hs);
+
+    // kit_strncmp
+    const char *cmp[] = {
+        "",     "a",     "b",           "abc",         "abd",
+        "abcd", "chant", "chanterelle", "chanterellf", "\x80",
+        "\xff", "a\x80", "\x7f",
+    };
+    size_t ncmp = sizeof cmp / sizeof cmp[0];
+
+    for (size_t i = 0; i < ncmp; i++)
+        for (size_t j = 0; j < ncmp; j++)
+            for (size_t n = 0; n <= 15; n++)
+                test_strncmp_case(cmp[i], cmp[j], n);
+
+    CHECK_INT(sign(kit_strncmp("chanterelle", "chant", 5)), 0);
+    CHECK_INT(sign(kit_strncmp("chanterelle", "chant", 6)), 1);
+    CHECK_INT(sign(kit_strncmp("abc", "abd", 2)), 0);
+    CHECK_INT(sign(kit_strncmp("abc", "abd", 3)), -1);
+    CHECK_INT(sign(kit_strncmp("\x80", "a", 1)), 1);
+    CHECK_INT(sign(kit_strncmp("anything", "different", 0)), 0);
+
+    char *h1 = malloc(4);
+    char *h2 = malloc(5);
+    char *raw = malloc(3);
+    if (h1 != NULL && h2 != NULL && raw != NULL) {
+        memcpy(h1, "abc", 4);
+        memcpy(h2, "abcd", 5);
+        memcpy(raw, "abc", 3);
+        CHECK_INT(sign(kit_strncmp(h1, h2, 100)), -1);
+        CHECK_INT(sign(kit_strncmp(h1, h1, 100)), 0);
+        CHECK_INT(sign(kit_strncmp(raw, "abc", 3)), 0);
+    }
+    free(h1);
+    free(h2);
+    free(raw);
 
     return TEST_RESULT();
 }
