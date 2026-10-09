@@ -69,8 +69,29 @@ static void test_memmove_case(size_t src_off, size_t dst_off, size_t n)
     }
 }
 
+static long long mpos(const void *base, const void *p)
+{
+    return p == NULL ? -1
+                     : (long long)((const unsigned char *)p -
+                                   (const unsigned char *)base);
+}
+
+static void test_memchr_case(const unsigned char *buf, size_t n, int c)
+{
+    long long expected = mpos(buf, memchr(buf, c, n));
+    long long actual = mpos(buf, kit_memchr(buf, c, n));
+
+    if (expected != actual) {
+        fprintf(stderr,
+                "kit_memchr mismatch: n=%zu c=%d: got %lld, expected %lld\n", n,
+                c, actual, expected);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
+    // kit_memset
     const int values[] = {0, 'A', 255, -1, 0x141};
 
     for (size_t v = 0; v < sizeof values / sizeof values[0]; v++)
@@ -85,6 +106,7 @@ int main(void)
         free(p);
     }
 
+    // kit_memcpy
     for (size_t src_off = 0; src_off < 8; src_off++)
         for (size_t dst_off = 0; dst_off < 8; dst_off++)
             for (size_t n = 0; n <= BUF_SIZE - 16; n++)
@@ -99,6 +121,7 @@ int main(void)
     free(hs);
     free(hd);
 
+    // kit_memmove
     for (size_t src_off = 0; src_off < 8; src_off++)
         for (size_t dst_off = 0; dst_off < 8; dst_off++)
             for (size_t n = 0; n <= BUF_SIZE - 16; n++)
@@ -119,6 +142,35 @@ int main(void)
         kit_memmove(m, m + 1, 16);
         free(m);
     }
+
+    // kit_memchr
+    unsigned char every[256];
+    for (size_t i = 0; i < 256; i++)
+        every[i] = (unsigned char)(i * 37);
+
+    for (size_t n = 0; n <= 256; n++)
+        for (int c = -1; c <= 511; c++)
+            test_memchr_case(every, n, c);
+
+    const unsigned char repeats[] = {'a', 'b', 0, 'a', 'b', 0, 'a', 'b'};
+    for (size_t n = 0; n <= sizeof repeats; n++)
+        for (int c = -1; c <= 511; c++)
+            test_memchr_case(repeats, n, c);
+
+    const unsigned char blob[] = {'c', 'h', 'a', 'n', 't', 0, 'e', 'r', 'e'};
+    CHECK_INT(mpos(blob, kit_memchr(blob, 'e', 9)), 6);
+    CHECK_INT(mpos(blob, kit_memchr(blob, '\0', 9)), 5);
+    CHECK_INT(mpos(blob, kit_memchr(blob, 'e', 6)), -1);
+    CHECK_INT(mpos(blob, kit_memchr(blob, 'e', 0)), -1);
+    CHECK_INT(mpos(blob, kit_memchr(blob, 'c' + 256, 9)), 0);
+
+    unsigned char *raw = malloc(4);
+    if (raw != NULL) {
+        memcpy(raw, "abcd", 4);
+        CHECK_INT(mpos(raw, kit_memchr(raw, 'z', 4)), -1);
+        CHECK_INT(mpos(raw, kit_memchr(raw, 'b', 100)), 1);
+    }
+    free(raw);
 
     return TEST_RESULT();
 }
