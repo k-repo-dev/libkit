@@ -10,6 +10,7 @@ extern "C" {
 void *kit_memset(void *s, int c, size_t n);
 void *kit_memcpy(void *restrict dest, const void *restrict src, size_t n);
 void *kit_memmove(void *dest, const void *src, size_t n);
+void *kit_memchr(const void *s, int c, size_t n);
 
 #ifdef __cplusplus
 }
