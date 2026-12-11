@@ -27,4 +27,5 @@ target_sources(kit PRIVATE
     string/kit_strrchr.c
     string/kit_strncmp.c
     string/kit_strnstr.c
+    string/kit_atoi.c
 )
