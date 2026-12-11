@@ -89,6 +89,34 @@ static void test_memchr_case(const unsigned char *buf, size_t n, int c)
     }
 }
 
+static int sign(int x)
+{
+    return (x > 0) - (x < 0);
+}
+
+static void test_memcmp_case(size_t off, size_t n, size_t diff, unsigned char x,
+                             unsigned char y)
+{
+    unsigned char a[BUF_SIZE];
+    unsigned char b[BUF_SIZE];
+
+    for (size_t i = 0; i < BUF_SIZE; i++)
+        a[i] = b[i] = (i % 5 == 0) ? 0 : (unsigned char)(i * 37 + 11);
+    a[off + diff] = x;
+    b[off + diff] = y;
+
+    int expected = sign(memcmp(a + off, b + off, n));
+    int actual = sign(kit_memcmp(a + off, b + off, n));
+
+    if (expected != actual) {
+        fprintf(stderr,
+                "kit_memcmp mismatch: off=%zu n=%zu diff=%zu x=%d y=%d: got "
+                "%d, expected %d\n",
+                off, n, diff, x, y, actual, expected);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
     // kit_memset
@@ -171,6 +199,40 @@ int main(void)
         CHECK_INT(mpos(raw, kit_memchr(raw, 'b', 100)), 1);
     }
     free(raw);
+
+    // kit_memcmp
+    const unsigned char bytes[] = {0, 1, 'a', 'b', 0x7f, 0x80, 0xfe, 0xff};
+    size_t nbytes = sizeof bytes / sizeof bytes[0];
+
+    for (size_t off = 0; off < 8; off++)
+        for (size_t n = 0; n <= 24; n++)
+            for (size_t diff = 0; diff < 32; diff++)
+                for (size_t x = 0; x < nbytes; x++)
+                    for (size_t y = 0; y < nbytes; y++)
+                        test_memcmp_case(off, n, diff, bytes[x], bytes[y]);
+
+    const unsigned char cmp1[] = {'a', 'b', 0, 'c', 'd'};
+    const unsigned char cmp2[] = {'a', 'b', 0, 'c', 'e'};
+    CHECK_INT(sign(kit_memcmp(cmp1, cmp2, 5)), -1);
+    CHECK_INT(sign(kit_memcmp(cmp2, cmp1, 5)), 1);
+    CHECK_INT(sign(kit_memcmp(cmp1, cmp2, 4)), 0);
+    CHECK_INT(sign(kit_memcmp(cmp1, cmp2, 0)), 0);
+    CHECK_INT(sign(kit_memcmp("\x80", "\x7f", 1)), 1);
+    CHECK_INT(sign(kit_memcmp("\xff", "\x00", 1)), 1);
+    CHECK_INT(sign(kit_memcmp(cmp1, cmp1, 5)), 0);
+
+    unsigned char *c1 = malloc(4);
+    unsigned char *c2 = malloc(4);
+    if (c1 != NULL && c2 != NULL) {
+        memcpy(c1, "abcd", 4);
+        memcpy(c2, "abcd", 4);
+        CHECK_INT(sign(kit_memcmp(c1, c2, 4)), 0);
+        c2[3] = 'e';
+        CHECK_INT(sign(kit_memcmp(c1, c2, 4)), -1);
+        CHECK_INT(sign(kit_memcmp(c1, c2, 3)), 0);
+    }
+    free(c1);
+    free(c2);
 
     return TEST_RESULT();
 }
