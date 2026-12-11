@@ -129,6 +129,34 @@ static void test_strncmp_case(const char *s1, const char *s2, size_t n)
     }
 }
 
+// strnstr is BSD-only (missing from glibc): reference = strstr on big cut to
+// len
+static long long ref_strnstr(const char *big, const char *little, size_t len)
+{
+    char cut[300];
+    size_t n = strlen(big);
+
+    if (n > len)
+        n = len;
+    memcpy(cut, big, n);
+    cut[n] = '\0';
+    return pos(cut, strstr(cut, little));
+}
+
+static void test_strnstr_case(const char *big, const char *little, size_t len)
+{
+    long long expected = ref_strnstr(big, little, len);
+    long long actual = pos(big, kit_strnstr(big, little, len));
+
+    if (expected != actual) {
+        fprintf(stderr,
+                "kit_strnstr mismatch: big=\"%s\" little=\"%s\" len=%zu: got "
+                "%lld, expected %lld\n",
+                big, little, len, actual, expected);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
     // kit_strlen
@@ -245,6 +273,40 @@ int main(void)
     free(h1);
     free(h2);
     free(raw);
+
+    // kit_strnstr
+    const char *bigs[] = {
+        "",        "a",           "aaa",      "chanterelle",
+        "abababc", "mississippi", "\x80\xff", all,
+    };
+    const char *littles[] = {
+        "",    "a",     "aa",   "aaaa", "b",   "c",
+        "ab",  "abc",   "babc", "ell",  "lle", "chanterelle",
+        "ssi", "issip", "\xff", "\x7f", all,
+    };
+
+    for (size_t b = 0; b < sizeof bigs / sizeof bigs[0]; b++)
+        for (size_t l = 0; l < sizeof littles / sizeof littles[0]; l++)
+            for (size_t len = 0; len <= strlen(bigs[b]) + 2; len++)
+                test_strnstr_case(bigs[b], littles[l], len);
+
+    const char *shroom = "chanterelle";
+    CHECK_INT(pos(shroom, kit_strnstr(shroom, "ter", 11)), 4);
+    CHECK_INT(pos(shroom, kit_strnstr(shroom, "ter", 7)), 4);
+    CHECK_INT(pos(shroom, kit_strnstr(shroom, "ter", 6)), -1);
+    CHECK_INT(pos(shroom, kit_strnstr(shroom, "", 0)), 0);
+    CHECK_INT(pos(shroom, kit_strnstr(shroom, "c", 0)), -1);
+    CHECK_INT(pos(shroom, kit_strnstr(shroom, "elle", (size_t)-1)), 7);
+    CHECK_INT(pos(shroom, kit_strnstr(shroom, "lles", 100)), -1);
+
+    char *nonterm = malloc(4);
+    if (nonterm != NULL) {
+        memcpy(nonterm, "abcd", 4);
+        CHECK_INT(pos(nonterm, kit_strnstr(nonterm, "cd", 4)), 2);
+        CHECK_INT(pos(nonterm, kit_strnstr(nonterm, "cde", 4)), -1);
+        CHECK_INT(pos(nonterm, kit_strnstr(nonterm, "z", 4)), -1);
+    }
+    free(nonterm);
 
     return TEST_RESULT();
 }
