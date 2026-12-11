@@ -1,5 +1,6 @@
 #include "kit/string.h"
 #include "kit_test.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -157,6 +158,18 @@ static void test_strnstr_case(const char *big, const char *little, size_t len)
     }
 }
 
+static void test_atoi_case(const char *s)
+{
+    int expected = atoi(s);
+    int actual = kit_atoi(s);
+
+    if (expected != actual) {
+        fprintf(stderr, "kit_atoi mismatch: s=\"%s\": got %d, expected %d\n", s,
+                actual, expected);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
     // kit_strlen
@@ -307,6 +320,55 @@ int main(void)
         CHECK_INT(pos(nonterm, kit_strnstr(nonterm, "z", 4)), -1);
     }
     free(nonterm);
+
+    // kit_atoi (out-of-range input is undefined behaviour, so stay in range)
+    const char *prefixes[] = {"",  " ",    "\t\n\v\f\r ", "   ",
+                              "x", "\x1c", "\x80"};
+    const char *signs[] = {"", "+", "-", "+-", "-+", "--", "- "};
+    const char *bodies[] = {
+        "0",         "7",          "42",         "007",
+        "123456789", "2147483647", "2147483648", "0000000000000000000012"};
+    const char *suffixes[] = {"", "abc", " 12", "-3", ".5", "\x80", "9"};
+    size_t nprefixes = sizeof prefixes / sizeof prefixes[0];
+    size_t nsigns = sizeof signs / sizeof signs[0];
+    size_t nbodies = sizeof bodies / sizeof bodies[0];
+    size_t nsuffixes = sizeof suffixes / sizeof suffixes[0];
+    char num[SBUF];
+
+    for (size_t p = 0; p < nprefixes; p++)
+        for (size_t g = 0; g < nsigns; g++)
+            for (size_t b = 0; b < nbodies; b++)
+                for (size_t x = 0; x < nsuffixes; x++) {
+                    snprintf(num, sizeof num, "%s%s%s%s", prefixes[p], signs[g],
+                             bodies[b], suffixes[x]);
+                    // skip parses that would leave the int range
+                    long long v = strtoll(num, NULL, 10);
+                    if (v < INT_MIN || v > INT_MAX)
+                        continue;
+                    test_atoi_case(num);
+                }
+
+    for (long long v = INT_MIN; v <= INT_MAX; v += 65521) {
+        snprintf(num, sizeof num, "%lld", v);
+        test_atoi_case(num);
+    }
+
+    CHECK_INT(kit_atoi("  -42abc"), -42);
+    CHECK_INT(kit_atoi("+17"), 17);
+    CHECK_INT(kit_atoi("2147483647"), INT_MAX);
+    CHECK_INT(kit_atoi("-2147483648"), INT_MIN);
+    CHECK_INT(kit_atoi(""), 0);
+    CHECK_INT(kit_atoi("+-5"), 0);
+    CHECK_INT(kit_atoi("- 5"), 0);
+    CHECK_INT(kit_atoi("\v\f 8"), 8);
+    CHECK_INT(kit_atoi("x5"), 0);
+
+    char *digits = malloc(3);
+    if (digits != NULL) {
+        memcpy(digits, "12", 3);
+        CHECK_INT(kit_atoi(digits), 12);
+    }
+    free(digits);
 
     return TEST_RESULT();
 }
