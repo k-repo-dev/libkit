@@ -2,7 +2,6 @@
 #define KIT_STRING_H
 
 #include <stddef.h>
-#include <stdio.h>
 
 #ifdef __cplusplus
 extern "C" {
