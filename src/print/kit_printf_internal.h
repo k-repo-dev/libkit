@@ -47,4 +47,10 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec);
 void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
                     const char *text, size_t len);
 
+// print value in base, using digits[0..base-1], with a '-' in front if
+// negative: the number code shared by d i u (and the conversions added later)
+void kit_pf_number(kit_pf_out *out, const kit_pf_spec *spec,
+                   unsigned long long value, int negative, unsigned int base,
+                   const char *digits);
+
 #endif

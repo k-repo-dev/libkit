@@ -6,6 +6,7 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
 {
     unsigned char c;
     const char *s;
+    long long n;
 
     switch (spec->conv) {
     case '%':
@@ -20,6 +21,19 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         if (s == NULL)
             s = "(null)";
         kit_pf_write(out, s, kit_strlen(s));
+        break;
+    case 'd':
+    case 'i':
+        n = va_arg(*ap, int);
+        // magnitude in unsigned arithmetic: no overflow even for the minimum
+        kit_pf_number(out, spec,
+                      n < 0 ? 0ULL - (unsigned long long)n
+                            : (unsigned long long)n,
+                      n < 0, 10, "0123456789");
+        break;
+    case 'u':
+        kit_pf_number(out, spec, va_arg(*ap, unsigned int), 0, 10,
+                      "0123456789");
         break;
     default:
         kit_pf_write(out, text, len);
