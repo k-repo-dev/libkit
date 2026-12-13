@@ -71,6 +71,28 @@ static void iter_note(void *content)
     iter_calls++;
 }
 
+// f callbacks for kit_lstmap
+static void *map_double(void *content)
+{
+    int *doubled = malloc(sizeof(int));
+
+    if (doubled != NULL)
+        *doubled = *(int *)content * 2;
+    return doubled;
+}
+
+static void *map_same(void *content)
+{
+    iter_note(content);
+    return content;
+}
+
+static void *map_null(void *content)
+{
+    (void)content;
+    return NULL;
+}
+
 int main(void)
 {
     // kit_lstnew
@@ -420,6 +442,61 @@ int main(void)
     CHECK_INT(iter_calls, kit_lstsize(holes));
     CHECK_INT(iter_seen[0] == NULL, 1);
     free_list(holes);
+
+    // kit_lstmap
+    kit_list *source = NULL;
+    for (int i = 0; i < 10; i++)
+        kit_lstadd_back(&source, kit_lstnew(&values[i]));
+    int source_size = kit_lstsize(source);
+
+    // a new list: same length and order, new nodes, f's results as content
+    kit_list *mapped = kit_lstmap(source, map_double, del_free);
+    CHECK_INT(kit_lstsize(mapped), source_size);
+    kit_list *from = source;
+    kit_list *to = mapped;
+    for (int i = 0; i < source_size && from != NULL && to != NULL; i++) {
+        CHECK_INT(to != from, 1);
+        CHECK_INT(to->content != from->content, 1);
+        if (to->content != NULL)
+            CHECK_INT(*(int *)to->content, i * 2);
+        from = from->next;
+        to = to->next;
+    }
+    // the source list is untouched
+    CHECK_INT(kit_lstsize(source), source_size);
+    for (int i = 0; i < 10; i++)
+        CHECK_INT(values[i], i);
+    // clearing the new list frees every mapped content once (leak check)
+    del_calls = 0;
+    kit_lstclear(&mapped, del_free);
+    CHECK_INT(del_calls, source_size);
+
+    // f runs once per node, first to last
+    iter_calls = 0;
+    kit_list *same = kit_lstmap(source, map_same, del_count);
+    CHECK_INT(iter_calls, source_size);
+    walk = source;
+    for (int i = 0; i < iter_calls && i < 32 && walk != NULL; i++) {
+        CHECK_INT(iter_seen[i] == walk->content, 1);
+        walk = walk->next;
+    }
+    free_list(same);
+
+    // f returning NULL is a valid content: the node is still made
+    kit_list *nulls = kit_lstmap(source, map_null, del_count);
+    CHECK_INT(kit_lstsize(nulls), source_size);
+    if (nulls != NULL)
+        CHECK_INT(nulls->content == NULL, 1);
+    free_list(nulls);
+
+    // NULL list: empty result; NULL f or del: NULL, f is never called
+    iter_calls = 0;
+    CHECK_INT(kit_lstmap(NULL, map_same, del_count) == NULL, 1);
+    CHECK_INT(kit_lstmap(source, NULL, del_count) == NULL, 1);
+    CHECK_INT(kit_lstmap(source, map_same, NULL) == NULL, 1);
+    CHECK_INT(kit_lstmap(NULL, NULL, NULL) == NULL, 1);
+    CHECK_INT(iter_calls, 0);
+    free_list(source);
 
     return TEST_RESULT();
 }
