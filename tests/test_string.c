@@ -480,6 +480,9 @@ int main(void)
         CHECK_INT(strcmp(sub, ""), 0);
     free(sub);
 
+    CHECK_INT(kit_substr(NULL, 0, 5) == NULL, 1);
+    CHECK_INT(kit_substr(NULL, 3, 0) == NULL, 1);
+
     char *src = malloc(12);
     if (src != NULL) {
         memcpy(src, "chanterelle", 12);
