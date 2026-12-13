@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 void kit_putchar_fd(char c, int fd);
+void kit_putstr_fd(char *s, int fd);
 
 #ifdef __cplusplus
 }

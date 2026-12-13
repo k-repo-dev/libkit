@@ -20,6 +20,7 @@ target_sources(kit PRIVATE
 
     #print
     print/kit_putchar_fd.c
+    print/kit_putstr_fd.c
 
     #string
     string/kit_strlen.c
