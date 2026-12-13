@@ -191,6 +191,45 @@ int main(void)
     check_kit("4294967295", 10, 10, "%u", UINT_MAX);
     check_kit("4294967295", 10, 10, "%u", -1);
 
+    // %x and %X: edges, powers of 16 and their neighbours, a spread
+    const unsigned int hexes[] = {
+        0, 1, 9, 10, 15, 16, 255, 256, (unsigned int)INT_MAX, UINT_MAX};
+    for (size_t i = 0; i < sizeof hexes / sizeof hexes[0]; i++) {
+        CHECK_PRINTF("%x", hexes[i]);
+        CHECK_PRINTF("%X", hexes[i]);
+        CHECK_PRINTF("[%x|%X]", hexes[i], hexes[i]);
+    }
+    for (unsigned long long p = 1; p <= UINT_MAX; p *= 16) {
+        CHECK_PRINTF("%x", (unsigned int)(p - 1));
+        CHECK_PRINTF("%X", (unsigned int)p);
+        CHECK_PRINTF("%x", (unsigned int)(p + 1));
+    }
+    for (unsigned long long v = 0; v <= UINT_MAX; v += 4294967ULL) {
+        CHECK_PRINTF("%x", (unsigned int)v);
+        CHECK_PRINTF("%X", (unsigned int)v);
+    }
+
+    // %p: stack, heap, a string literal, and offsets into an array
+    int on_stack = 0;
+    char array[16];
+    void *block = malloc(32);
+    CHECK_PRINTF("%p", (void *)&on_stack);
+    CHECK_PRINTF("%p", (void *)"chanterelle");
+    if (block != NULL)
+        CHECK_PRINTF("[%p]", block);
+    free(block);
+    for (size_t i = 0; i < sizeof array; i++)
+        CHECK_PRINTF("%p", (void *)(array + i));
+    CHECK_PRINTF("%p %x %X %d", (void *)array, 3054u, 3054u, -3054);
+
+    check_kit("ff", 2, 2, "%x", 255u);
+    check_kit("FF", 2, 2, "%X", 255u);
+    check_kit("0", 1, 1, "%x", 0u);
+    check_kit("ffffffff", 8, 8, "%x", UINT_MAX);
+    // decided: NULL prints glibc's "(nil)" (macOS libc prints "0x0")
+    check_kit("(nil)", 5, 5, "%p", (void *)NULL);
+    check_kit("[(nil)]", 7, 7, "[%p]", (void *)NULL);
+
     // several conversions in one format
     CHECK_PRINTF("%s has %c%c and is 100%% %s", "chanterelle", 'e', 'r',
                  "yellow");
