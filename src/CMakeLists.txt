@@ -33,6 +33,12 @@ target_sources(kit PRIVATE
     print/kit_putstr_fd.c
     print/kit_putendl_fd.c
     print/kit_putnbr_fd.c
+    print/kit_vdprintf.c
+    print/kit_dprintf.c
+    print/kit_printf.c
+    print/kit_pf_write.c
+    print/kit_pf_parse.c
+    print/kit_pf_convert.c
 
     #string
     string/kit_strlen.c
