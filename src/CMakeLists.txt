@@ -19,6 +19,7 @@ target_sources(kit PRIVATE
     memory/kit_calloc.c
 
     #print
+    print/kit_putchar_fd.c
 
     #string
     string/kit_strlen.c
