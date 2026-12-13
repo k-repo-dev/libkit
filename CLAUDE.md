@@ -11,7 +11,7 @@ change small, easy to review, and in the style already here.
     cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DKIT_SANITIZE=ON
     cmake --build build-asan && ctest --test-dir build-asan --output-on-failure
     # formatting (pre-commit hook + CI)
-    clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h')
+    clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h' '*.cpp')
 
 - `-Wall -Wextra -Wpedantic -Werror` is on for the library and the tests, so any warning breaks the build.
 - CI builds with GCC and Clang on Linux, Clang on macOS, a sanitizer build and a
