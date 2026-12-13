@@ -19,6 +19,15 @@ static void test_lstnew_case(void *content)
     free(node);
 }
 
+static void free_list(kit_list *lst)
+{
+    while (lst != NULL) {
+        kit_list *next = lst->next;
+        free(lst);
+        lst = next;
+    }
+}
+
 int main(void)
 {
     // kit_lstnew
@@ -67,6 +76,48 @@ int main(void)
         CHECK_INT(text->content == word, 1);
     }
     free(text);
+
+    // kit_lstadd_front
+    int values[10] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    kit_list *added[10];
+    kit_list *front = NULL;
+
+    for (int i = 0; i < 10; i++) {
+        added[i] = kit_lstnew(&values[i]);
+        kit_lstadd_front(&front, added[i]);
+        // the new node is the head right away
+        CHECK_INT(front == added[i], 1);
+    }
+    // order is reversed: 9, 8, ..., 0, then NULL
+    kit_list *walk = front;
+    for (int i = 9; i >= 0; i--) {
+        CHECK_INT(walk == added[i], 1);
+        if (walk == NULL)
+            break;
+        CHECK_INT(*(int *)walk->content, i);
+        walk = walk->next;
+    }
+    CHECK_INT(walk == NULL, 1);
+
+    // NULL lst or NULL node: nothing changes, nothing crashes
+    kit_lstadd_front(&front, NULL);
+    CHECK_INT(front == added[9], 1);
+    kit_list *spare = kit_lstnew(&values[0]);
+    kit_lstadd_front(NULL, spare);
+    if (spare != NULL)
+        CHECK_INT(spare->next == NULL, 1);
+    kit_lstadd_front(NULL, NULL);
+    free(spare);
+    free_list(front);
+
+    // empty list: the node becomes the whole list
+    kit_list *single = NULL;
+    kit_list *only = kit_lstnew(word);
+    kit_lstadd_front(&single, only);
+    CHECK_INT(single == only, 1);
+    if (single != NULL)
+        CHECK_INT(single->next == NULL, 1);
+    free_list(single);
 
     return TEST_RESULT();
 }
