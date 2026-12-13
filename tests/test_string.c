@@ -369,6 +369,57 @@ static void test_strmapi_case(const char *s, char (*f)(unsigned int, char))
     free(actual);
 }
 
+static void iter_upper(unsigned int i, char *c)
+{
+    (void)i;
+    if (*c >= 'a' && *c <= 'z')
+        *c = (char)(*c - 32);
+}
+
+static void iter_index(unsigned int i, char *c)
+{
+    *c = (char)('0' + i % 10);
+}
+
+// records every call, to check f gets each char's own address, in order
+static const char *iter_base;
+static size_t iter_calls;
+static int iter_bad;
+
+static void iter_record(unsigned int i, char *c)
+{
+    if (i != iter_calls || c != iter_base + i)
+        iter_bad = 1;
+    iter_calls++;
+}
+
+static void test_striteri_case(const char *s, void (*f)(unsigned int, char *))
+{
+    size_t len = strlen(s);
+    char expected[300];
+    char *actual = malloc(len + 1);
+
+    if (actual == NULL)
+        return;
+    memcpy(expected, s, len + 1);
+    for (size_t i = 0; i < len; i++)
+        f((unsigned int)i, &expected[i]);
+
+    // exact-size copy: ASan flags any access past the '\0'
+    memcpy(actual, s, len + 1);
+    iter_base = actual;
+    iter_calls = 0;
+    iter_bad = 0;
+    kit_striteri(actual, f);
+
+    if (memcmp(actual, expected, len + 1) != 0 || iter_bad ||
+        (f == iter_record && iter_calls != len)) {
+        fprintf(stderr, "kit_striteri mismatch: s=\"%s\"\n", s);
+        kit_test_failures++;
+    }
+    free(actual);
+}
+
 int main(void)
 {
     // kit_strlen
@@ -884,6 +935,36 @@ int main(void)
         CHECK_INT(strcmp(word, "chant"), 0);
     }
     free(word);
+
+    // kit_striteri
+    void (*iters[])(unsigned int, char *) = {iter_upper, iter_index,
+                                             iter_record};
+
+    for (size_t i = 0; i < NCASES; i++)
+        for (size_t m = 0; m < sizeof iters / sizeof iters[0]; m++)
+            test_striteri_case(cases[i], iters[m]);
+    for (size_t m = 0; m < sizeof iters / sizeof iters[0]; m++)
+        test_striteri_case(all, iters[m]);
+
+    char iterated[] = "chanterelle";
+    kit_striteri(iterated, iter_upper);
+    CHECK_INT(strcmp(iterated, "CHANTERELLE"), 0);
+    kit_striteri(iterated, iter_index);
+    CHECK_INT(strcmp(iterated, "01234567890"), 0);
+
+    char empty[] = "";
+    iter_calls = 0;
+    kit_striteri(empty, iter_record);
+    CHECK_INT(iter_calls, 0);
+
+    // NULL s or f: nothing happens, nothing crashes
+    iter_calls = 0;
+    kit_striteri(NULL, iter_record);
+    CHECK_INT(iter_calls, 0);
+    char keep[] = "keep";
+    kit_striteri(keep, NULL);
+    CHECK_INT(strcmp(keep, "keep"), 0);
+    kit_striteri(NULL, NULL);
 
     return TEST_RESULT();
 }

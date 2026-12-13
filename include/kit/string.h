@@ -23,6 +23,7 @@ char *kit_strtrim(char const *s1, char const *set);
 char **kit_split(char const *s, char c);
 char *kit_itoa(int n);
 char *kit_strmapi(char const *s, char (*f)(unsigned int, char));
+void kit_striteri(char *s, void (*f)(unsigned int, char *));
 
 #ifdef __cplusplus
 }
