@@ -16,5 +16,8 @@ void kit_putnbr_fd(int n, int fd)
     } while (m != 0);
     if (n < 0)
         buf[--i] = '-';
-    write(fd, buf + i, sizeof buf - i);
+    // void function: a failed write can't be reported. Storing the result keeps
+    // GCC's warn_unused_result quiet, which a (void) cast alone doesn't.
+    ssize_t written = write(fd, buf + i, sizeof buf - i);
+    (void)written;
 }
