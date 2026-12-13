@@ -212,6 +212,28 @@ static void test_substr_case(const char *s, unsigned int start, size_t len)
     free(actual);
 }
 
+static void test_strjoin_case(const char *s1, const char *s2)
+{
+    char expected[600];
+    size_t len1 = strlen(s1);
+    size_t len2 = strlen(s2);
+
+    memcpy(expected, s1, len1);
+    memcpy(expected + len1, s2, len2 + 1);
+
+    char *actual = kit_strjoin(s1, s2);
+
+    if (actual == NULL || actual == s1 || actual == s2 ||
+        memcmp(actual, expected, len1 + len2 + 1) != 0) {
+        fprintf(stderr, "kit_strjoin mismatch: s1=\"%s\" s2=\"%s\"\n", s1, s2);
+        kit_test_failures++;
+    } else {
+        // write every byte: ASan flags a block shorter than len1 + len2 + 1
+        memset(actual, '#', len1 + len2 + 1);
+    }
+    free(actual);
+}
+
 int main(void)
 {
     // kit_strlen
@@ -492,6 +514,44 @@ int main(void)
         free(sub);
     }
     free(src);
+
+    // kit_strjoin
+    for (size_t i = 0; i < NCASES; i++)
+        for (size_t j = 0; j < NCASES; j++)
+            test_strjoin_case(cases[i], cases[j]);
+    test_strjoin_case(all, all);
+    test_strjoin_case("", all);
+    test_strjoin_case(all, "");
+
+    char *joined = kit_strjoin("chant", "erelle");
+    if (joined != NULL)
+        CHECK_INT(strcmp(joined, "chanterelle"), 0);
+    free(joined);
+
+    joined = kit_strjoin("", "");
+    if (joined != NULL)
+        CHECK_INT(strcmp(joined, ""), 0);
+    free(joined);
+
+    CHECK_INT(kit_strjoin(NULL, "a") == NULL, 1);
+    CHECK_INT(kit_strjoin("a", NULL) == NULL, 1);
+    CHECK_INT(kit_strjoin(NULL, NULL) == NULL, 1);
+
+    char *pre = malloc(6);
+    char *suf = malloc(7);
+    if (pre != NULL && suf != NULL) {
+        memcpy(pre, "chant", 6);
+        memcpy(suf, "erelle", 7);
+        joined = kit_strjoin(pre, suf);
+        if (joined != NULL) {
+            CHECK_INT(strcmp(joined, "chanterelle"), 0);
+            joined[0] = 'C';
+            CHECK_INT(strcmp(pre, "chant"), 0);
+        }
+        free(joined);
+    }
+    free(pre);
+    free(suf);
 
     return TEST_RESULT();
 }
