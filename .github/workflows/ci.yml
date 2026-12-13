@@ -53,7 +53,7 @@ jobs:
       - name: Install clang-format
         run: sudo apt-get update && sudo apt-get install -y clang-format-18
       - name: Check Formatting
-        run: clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h')
+        run: clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h' '*.cpp')
   clang-tidy:
     name: clang-tidy
     runs-on: ubuntu-24.04
