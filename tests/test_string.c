@@ -1,3 +1,5 @@
+#define _XOPEN_SOURCE 700
+
 #include "kit/string.h"
 #include "kit_test.h"
 #include <limits.h>
@@ -418,6 +420,19 @@ static void test_striteri_case(const char *s, void (*f)(unsigned int, char *))
         kit_test_failures++;
     }
     free(actual);
+}
+
+static void test_strnlen_case(const char *s, size_t maxlen)
+{
+    size_t got = kit_strnlen(s, maxlen);
+    size_t want = strnlen(s, maxlen);
+
+    if (got != want) {
+        fprintf(stderr,
+                "kit_strnlen mismatch: maxlen=%zu: got %zu, expected %zu\n",
+                maxlen, got, want);
+        kit_test_failures++;
+    }
 }
 
 int main(void)
@@ -965,6 +980,44 @@ int main(void)
     kit_striteri(keep, NULL);
     CHECK_INT(strcmp(keep, "keep"), 0);
     kit_striteri(NULL, NULL);
+
+    // kit_strnlen
+    for (size_t i = 0; i < NCASES; i++) {
+        size_t len = strlen(cases[i]);
+        for (size_t maxlen = 0; maxlen <= len + 2; maxlen++)
+            test_strnlen_case(cases[i], maxlen);
+        test_strnlen_case(cases[i], SIZE_MAX);
+    }
+    for (size_t maxlen = 0; maxlen <= 257; maxlen++)
+        test_strnlen_case(all, maxlen);
+    test_strnlen_case(all, SIZE_MAX);
+
+    // exact-size heap buffers with no '\0': maxlen must stop the scan
+    for (size_t len = 1; len <= SBUF; len++) {
+        char *raw = malloc(len);
+        if (raw == NULL)
+            continue;
+        memset(raw, 'x', len);
+        for (size_t maxlen = 0; maxlen <= len; maxlen++)
+            test_strnlen_case(raw, maxlen);
+        free(raw);
+    }
+
+    CHECK_INT(kit_strnlen("chanterelle", 5), 5);
+    CHECK_INT(kit_strnlen("chanterelle", 11), 11);
+    CHECK_INT(kit_strnlen("chanterelle", 100), 11);
+    CHECK_INT(kit_strnlen("chanterelle", 0), 0);
+    CHECK_INT(kit_strnlen("", 0), 0);
+    CHECK_INT(kit_strnlen("", 10), 0);
+    CHECK_INT(kit_strnlen("ab\0cd", 5), 2);
+
+    char *abcd = malloc(4);
+    if (abcd != NULL) {
+        memcpy(abcd, "abcd", 4);
+        CHECK_INT(kit_strnlen(abcd, 4), 4);
+        CHECK_INT(kit_strnlen(abcd, 3), 3);
+    }
+    free(abcd);
 
     return TEST_RESULT();
 }

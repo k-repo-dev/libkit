@@ -50,4 +50,5 @@ target_sources(kit PRIVATE
     string/kit_itoa.c
     string/kit_strmapi.c
     string/kit_striteri.c
+    string/kit_strnlen.c
 )
