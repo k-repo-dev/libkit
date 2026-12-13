@@ -297,6 +297,23 @@ static void test_split_case(const char *s, char c)
     free_split(actual);
 }
 
+static void test_itoa_case(int n)
+{
+    char expected[SBUF];
+    size_t len = (size_t)snprintf(expected, sizeof expected, "%d", n);
+    char *actual = kit_itoa(n);
+
+    if (actual == NULL || memcmp(actual, expected, len + 1) != 0) {
+        fprintf(stderr, "kit_itoa mismatch: n=%d: got \"%s\"\n", n,
+                actual == NULL ? "(null)" : actual);
+        kit_test_failures++;
+    } else {
+        // write every byte: ASan flags a block shorter than len + 1
+        memset(actual, '#', len + 1);
+    }
+    free(actual);
+}
+
 int main(void)
 {
     // kit_strlen
@@ -730,6 +747,37 @@ int main(void)
         free_split(words);
     }
     free(line);
+
+    // kit_itoa
+    for (int n = -1100; n <= 1100; n++)
+        test_itoa_case(n);
+    for (long long v = INT_MIN; v <= INT_MAX; v += 65521)
+        test_itoa_case((int)v);
+    for (long long p = 1; p <= INT_MAX; p *= 10) {
+        // around every power of ten, where the digit count changes
+        test_itoa_case((int)p - 1);
+        test_itoa_case((int)p);
+        test_itoa_case((int)-p);
+        test_itoa_case((int)(1 - p));
+    }
+    test_itoa_case(INT_MAX);
+    test_itoa_case(INT_MIN);
+    test_itoa_case(INT_MIN + 1);
+
+    char *itoa = kit_itoa(-2147483647 - 1);
+    if (itoa != NULL)
+        CHECK_INT(strcmp(itoa, "-2147483648"), 0);
+    free(itoa);
+
+    itoa = kit_itoa(0);
+    if (itoa != NULL)
+        CHECK_INT(strcmp(itoa, "0"), 0);
+    free(itoa);
+
+    itoa = kit_itoa(-42);
+    if (itoa != NULL)
+        CHECK_INT(strcmp(itoa, "-42"), 0);
+    free(itoa);
 
     return TEST_RESULT();
 }
