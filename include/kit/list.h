@@ -17,6 +17,7 @@ kit_list *kit_lstlast(kit_list *lst);
 void kit_lstadd_back(kit_list **lst, kit_list *node);
 void kit_lstdelone(kit_list *lst, void (*del)(void *));
 void kit_lstclear(kit_list **lst, void (*del)(void *));
+void kit_lstiter(kit_list *lst, void (*f)(void *));
 
 #ifdef __cplusplus
 }
