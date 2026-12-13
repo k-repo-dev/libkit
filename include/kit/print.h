@@ -1,0 +1,14 @@
+#ifndef KIT_PRINT_H
+#define KIT_PRINT_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void kit_putchar_fd(char c, int fd);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
