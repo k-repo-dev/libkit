@@ -16,6 +16,7 @@ target_sources(kit PRIVATE
     memory/kit_memmove.c
     memory/kit_memchr.c
     memory/kit_memcmp.c
+    memory/kit_calloc.c
 
     #print
 
