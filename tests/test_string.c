@@ -234,6 +234,33 @@ static void test_strjoin_case(const char *s1, const char *s2)
     free(actual);
 }
 
+static void test_strtrim_case(const char *s1, const char *set)
+{
+    char expected[300];
+    int in_set[256] = {0};
+    size_t start = strspn(s1, set);
+    size_t end = strlen(s1);
+
+    for (size_t i = 0; set[i] != '\0'; i++)
+        in_set[(unsigned char)set[i]] = 1;
+    while (end > start && in_set[(unsigned char)s1[end - 1]])
+        end--;
+    memcpy(expected, s1 + start, end - start);
+    expected[end - start] = '\0';
+
+    char *actual = kit_strtrim(s1, set);
+
+    if (actual == NULL || memcmp(actual, expected, end - start + 1) != 0) {
+        fprintf(stderr, "kit_strtrim mismatch: s1=\"%s\" set=\"%s\"\n", s1,
+                set);
+        kit_test_failures++;
+    } else {
+        // write every byte: ASan flags a block shorter than the result + 1
+        memset(actual, '#', end - start + 1);
+    }
+    free(actual);
+}
+
 int main(void)
 {
     // kit_strlen
@@ -552,6 +579,61 @@ int main(void)
     }
     free(pre);
     free(suf);
+
+    // kit_strtrim
+    const char *trims[] = {
+        "",
+        "a",
+        "aaaa",
+        "xxyx",
+        "  chanterelle  ",
+        "xyxchantxerellexyx",
+        "\t\n trim me \n\t",
+        "\xff\x80"
+        "abc\x80\xff",
+        all,
+    };
+    const char *sets[] = {
+        "", " ", "x", "xy", " \t\n", "a", "abc", "\x80\xff", "chanterelle", all,
+    };
+
+    for (size_t i = 0; i < sizeof trims / sizeof trims[0]; i++)
+        for (size_t j = 0; j < sizeof sets / sizeof sets[0]; j++)
+            test_strtrim_case(trims[i], sets[j]);
+
+    char *trimmed = kit_strtrim("  chanterelle  ", " ");
+    if (trimmed != NULL)
+        CHECK_INT(strcmp(trimmed, "chanterelle"), 0);
+    free(trimmed);
+
+    trimmed = kit_strtrim("xaxbx", "x");
+    if (trimmed != NULL)
+        CHECK_INT(strcmp(trimmed, "axb"), 0);
+    free(trimmed);
+
+    trimmed = kit_strtrim("xxyx", "xy");
+    if (trimmed != NULL)
+        CHECK_INT(strcmp(trimmed, ""), 0);
+    free(trimmed);
+
+    trimmed = kit_strtrim("abc", "");
+    if (trimmed != NULL)
+        CHECK_INT(strcmp(trimmed, "abc"), 0);
+    free(trimmed);
+
+    CHECK_INT(kit_strtrim(NULL, "x") == NULL, 1);
+    CHECK_INT(kit_strtrim("x", NULL) == NULL, 1);
+    CHECK_INT(kit_strtrim(NULL, NULL) == NULL, 1);
+
+    char *padded = malloc(8);
+    if (padded != NULL) {
+        memcpy(padded, "--trim-", 8);
+        trimmed = kit_strtrim(padded, "-");
+        if (trimmed != NULL)
+            CHECK_INT(strcmp(trimmed, "trim"), 0);
+        free(trimmed);
+    }
+    free(padded);
 
     return TEST_RESULT();
 }
