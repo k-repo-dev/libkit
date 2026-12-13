@@ -29,3 +29,17 @@ set_target_properties(test_alloc_fail PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
 target_compile_options(test_alloc_fail PRIVATE -Wall -Wextra -Werror)
 add_test(NAME test_alloc_fail COMMAND test_alloc_fail)
 set_tests_properties(test_alloc_fail PROPERTIES TIMEOUT 10)
+
+# C++ code must be able to include kit.h and link every module. Only this test
+# is C++; the library itself stays C.
+enable_language(CXX)
+add_executable(test_cpp_linkage test_cpp_linkage.cpp)
+target_link_libraries(test_cpp_linkage PRIVATE kit::kit)
+set_target_properties(test_cpp_linkage PROPERTIES
+    CXX_STANDARD 11
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+)
+target_compile_options(test_cpp_linkage PRIVATE -Wall -Wextra -Werror)
+add_test(NAME test_cpp_linkage COMMAND test_cpp_linkage)
+set_tests_properties(test_cpp_linkage PROPERTIES TIMEOUT 10)
