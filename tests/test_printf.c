@@ -1,0 +1,202 @@
+#define _XOPEN_SOURCE 700
+
+#include "kit/print.h"
+#include "kit_test.h"
+#include <errno.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#define LONG_LEN 5000
+
+// read everything written to f's fd, from the start, into a malloc'd buffer
+static char *read_back(FILE *f, size_t *len)
+{
+    int fd = fileno(f);
+    off_t size = lseek(fd, 0, SEEK_END);
+    char *buf;
+    size_t total = 0;
+    ssize_t n = 1;
+
+    if (size < 0 || lseek(fd, 0, SEEK_SET) != 0)
+        return NULL;
+    buf = malloc((size_t)size + 1);
+    if (buf == NULL)
+        return NULL;
+    while (total < (size_t)size && n > 0) {
+        n = read(fd, buf + total, (size_t)size - total);
+        if (n > 0)
+            total += (size_t)n;
+    }
+    *len = total;
+    return buf;
+}
+
+// compare what libc and kit wrote to their temp files, and their return values
+static void compare_output(FILE *lf, FILE *kf, int lret, int kret,
+                           const char *what)
+{
+    size_t llen = 0;
+    size_t klen = 0;
+    char *l = NULL;
+    char *k = NULL;
+
+    if (lf != NULL && kf != NULL) {
+        l = read_back(lf, &llen);
+        k = read_back(kf, &klen);
+    }
+    if (l == NULL || k == NULL || lret != kret || llen != klen ||
+        memcmp(l, k, llen) != 0) {
+        fprintf(stderr,
+                "kit_printf mismatch: fmt=%s: libc returned %d (%zu bytes), "
+                "kit returned %d (%zu bytes)\n",
+                what, lret, llen, kret, klen);
+        kit_test_failures++;
+    }
+    free(l);
+    free(k);
+    if (lf != NULL)
+        fclose(lf);
+    if (kf != NULL)
+        fclose(kf);
+}
+
+// run libc dprintf and kit_dprintf with the same arguments and compare them;
+// only __VA_ARGS__, since C11 needs at least one argument for a "..."
+#define CHECK_PRINTF(...)                                                      \
+    do {                                                                       \
+        FILE *lf_ = tmpfile();                                                 \
+        FILE *kf_ = tmpfile();                                                 \
+        int lret_ = -2;                                                        \
+        int kret_ = -2;                                                        \
+        if (lf_ != NULL && kf_ != NULL) {                                      \
+            lret_ = dprintf(fileno(lf_), __VA_ARGS__);                         \
+            kret_ = kit_dprintf(fileno(kf_), __VA_ARGS__);                     \
+        }                                                                      \
+        compare_output(lf_, kf_, lret_, kret_, #__VA_ARGS__);                  \
+    } while (0)
+
+// run kit_vdprintf on a temp file and check the bytes and the return value
+// against hand-written expectations (for behaviour libc leaves undefined)
+static void check_kit(const char *expected, size_t expected_len,
+                      int expected_ret, const char *fmt, ...)
+{
+    FILE *f = tmpfile();
+    va_list ap;
+    int ret = -2;
+    size_t len = 0;
+    char *out = NULL;
+
+    if (f != NULL) {
+        va_start(ap, fmt);
+        ret = kit_vdprintf(fileno(f), fmt, ap);
+        va_end(ap);
+        out = read_back(f, &len);
+        fclose(f);
+    }
+    if (out == NULL || ret != expected_ret || len != expected_len ||
+        memcmp(out, expected, len) != 0) {
+        fprintf(stderr,
+                "kit_printf mismatch: fmt=\"%s\": returned %d (%zu bytes), "
+                "expected %d (%zu bytes)\n",
+                fmt, ret, len, expected_ret, expected_len);
+        kit_test_failures++;
+    }
+    free(out);
+}
+
+int main(void)
+{
+    // plain text. A non-literal format needs an argument: GCC warns about a
+    // literal "" (-Wformat-zero-length) and about a non-literal format with
+    // no arguments (-Wformat-security); libc and kit ignore the extra 0.
+    const char *empty = "";
+    char long_text[LONG_LEN + 1];
+    for (size_t i = 0; i < LONG_LEN; i++)
+        long_text[i] = (char)('a' + i % 26);
+    long_text[LONG_LEN] = '\0';
+    CHECK_PRINTF(empty, 0);
+    CHECK_PRINTF("a");
+    CHECK_PRINTF("chanterelle");
+    CHECK_PRINTF("line\nbreak\ttab");
+    CHECK_PRINTF("\xff\xfe high bytes");
+    CHECK_PRINTF(long_text, 0);
+
+    // %%
+    CHECK_PRINTF("%%");
+    CHECK_PRINTF("100%% sure");
+    CHECK_PRINTF("%%%%%%");
+
+    // %c, including '\0' and values outside 0-255
+    for (int c = -1; c <= 511; c++) {
+        CHECK_PRINTF("%c", c);
+        CHECK_PRINTF("[%c]", c);
+    }
+    CHECK_PRINTF("%c%c%c", 'a', 0, 'b');
+
+    // %s
+    CHECK_PRINTF("%s", "");
+    CHECK_PRINTF("%s", "a");
+    CHECK_PRINTF("[%s]", "chanterelle");
+    CHECK_PRINTF("%s", "\xff\xfe high bytes");
+    CHECK_PRINTF("%s", long_text);
+    CHECK_PRINTF("%s%s", "", "");
+
+    // several conversions in one format
+    CHECK_PRINTF("%s has %c%c and is 100%% %s", "chanterelle", 'e', 'r',
+                 "yellow");
+    CHECK_PRINTF("%c%s%%%c", 'x', long_text, 'y');
+
+    // spot checks, including the decided (undefined in C) cases
+    check_kit("x", 1, 1, "%c", 'x');
+    check_kit("\0", 1, 1, "%c", 0);
+    check_kit("[chanterelle]", 13, 13, "[%s]", "chanterelle");
+    check_kit("(null)", 6, 6, "%s", (char *)NULL);
+    check_kit("[(null)]", 8, 8, "[%s]", (char *)NULL);
+    check_kit("%y", 2, 2, "%y");
+    check_kit("a%yb", 4, 4, "a%yb");
+    check_kit("abc", 3, 3, "abc%");
+    check_kit("", 0, 0, "%");
+
+    // write errors return -1
+    errno = 0;
+    CHECK_INT(kit_dprintf(-1, "abc"), -1);
+    CHECK_INT(errno, EBADF);
+    FILE *f = tmpfile();
+    if (f != NULL) {
+        int closed = dup(fileno(f));
+        close(closed);
+        CHECK_INT(kit_dprintf(closed, "%s", "abc"), -1);
+        fclose(f);
+    }
+
+    // exact-size heap string: ASan catches a read past its '\0'
+    char *heap = malloc(12);
+    if (heap != NULL) {
+        memcpy(heap, "chanterelle", 12);
+        CHECK_PRINTF("%s", heap);
+        CHECK_PRINTF("[%s|%s]", heap, heap);
+    }
+    free(heap);
+
+    // kit_printf writes to fd 1: point fd 1 at a temp file for the check
+    FILE *out = tmpfile();
+    int saved = dup(1);
+    if (out != NULL && saved >= 0 && dup2(fileno(out), 1) == 1) {
+        int ret = kit_printf("x%cz%s", 'y', "!");
+        dup2(saved, 1);
+        size_t len = 0;
+        char *text = read_back(out, &len);
+        CHECK_INT(ret, 4);
+        CHECK_INT(text != NULL && len == 4 && memcmp(text, "xyz!", 4) == 0, 1);
+        free(text);
+    }
+    if (saved >= 0)
+        close(saved);
+    if (out != NULL)
+        fclose(out);
+
+    return TEST_RESULT();
+}

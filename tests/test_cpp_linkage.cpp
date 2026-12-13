@@ -42,6 +42,7 @@ int main(void)
     CHECK_INT(read(fds[0], buf, sizeof buf - 1), 3);
     close(fds[0]);
     CHECK_INT(strcmp(buf, "-42"), 0);
+    CHECK_INT(kit_printf(""), 0);
 
     return TEST_RESULT();
 }
