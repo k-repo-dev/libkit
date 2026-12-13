@@ -11,6 +11,7 @@ typedef struct kit_list {
 } kit_list;
 
 kit_list *kit_lstnew(void *content);
+void kit_lstadd_front(kit_list **lst, kit_list *node);
 
 #ifdef __cplusplus
 }
