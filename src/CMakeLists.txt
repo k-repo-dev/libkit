@@ -11,6 +11,7 @@ target_sources(kit PRIVATE
     #list
     list/kit_lstnew.c
     list/kit_lstadd_front.c
+    list/kit_lstsize.c
 
     #memory
     memory/kit_memset.c
