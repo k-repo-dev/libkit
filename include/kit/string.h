@@ -22,6 +22,7 @@ char *kit_strjoin(char const *s1, char const *s2);
 char *kit_strtrim(char const *s1, char const *set);
 char **kit_split(char const *s, char c);
 char *kit_itoa(int n);
+char *kit_strmapi(char const *s, char (*f)(unsigned int, char));
 
 #ifdef __cplusplus
 }
