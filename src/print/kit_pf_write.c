@@ -1,17 +1,25 @@
+#include "kit/memory.h"
 #include "kit_printf_internal.h"
 #include <errno.h>
 #include <limits.h>
 #include <unistd.h>
 
-void kit_pf_write(kit_pf_out *out, const char *s, size_t n)
+int kit_pf_room(kit_pf_out *out, size_t n)
 {
-    if (out->failed || n == 0)
-        return;
+    if (out->failed)
+        return 0;
     if (n > (size_t)INT_MAX - out->total) {
         errno = EOVERFLOW;
         out->failed = 1;
-        return;
+        return 0;
     }
+    return 1;
+}
+
+void kit_pf_write(kit_pf_out *out, const char *s, size_t n)
+{
+    if (n == 0 || !kit_pf_room(out, n))
+        return;
     out->total += n;
     // write() may write fewer bytes than asked, so loop until all are out
     while (n > 0) {
@@ -23,4 +31,32 @@ void kit_pf_write(kit_pf_out *out, const char *s, size_t n)
         s += written;
         n -= (size_t)written;
     }
+}
+
+void kit_pf_pad(kit_pf_out *out, char c, size_t n)
+{
+    // chunks from a fixed array, so a huge width needs no big buffer
+    char chunk[256];
+
+    kit_memset(chunk, c, n < sizeof chunk ? n : sizeof chunk);
+    while (n > 0 && !out->failed) {
+        size_t part = n < sizeof chunk ? n : sizeof chunk;
+        kit_pf_write(out, chunk, part);
+        n -= part;
+    }
+}
+
+void kit_pf_field(kit_pf_out *out, const kit_pf_spec *spec, const char *s,
+                  size_t len)
+{
+    size_t pad = (size_t)spec->width > len ? (size_t)spec->width - len : 0;
+
+    // check the whole field first, so a huge width fails before any output
+    if (!kit_pf_room(out, len + pad))
+        return;
+    if (!(spec->flags & KIT_PF_MINUS))
+        kit_pf_pad(out, ' ', pad);
+    kit_pf_write(out, s, len);
+    if (spec->flags & KIT_PF_MINUS)
+        kit_pf_pad(out, ' ', pad);
 }
