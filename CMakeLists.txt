@@ -34,7 +34,7 @@ set_target_properties(kit PROPERTIES
     C_STANDARD_REQUIRED ON
     C_EXTENSIONS OFF
 )
-target_compile_options(kit PRIVATE -Wall -Wextra -Wpedantic -Werror)
+target_compile_options(kit PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-builtin)
 
 add_subdirectory(src)
 
