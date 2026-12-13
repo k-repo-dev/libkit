@@ -173,5 +173,52 @@ int main(void)
         CHECK_INT(tail->next == NULL, 1);
     free_list(grown);
 
+    // kit_lstadd_back
+    kit_list *back = NULL;
+    kit_list *appended[10];
+
+    for (int i = 0; i < 10; i++) {
+        appended[i] = kit_lstnew(&values[i]);
+        kit_lstadd_back(&back, appended[i]);
+        // the head stays the first node, the new node is last
+        CHECK_INT(back == appended[0], 1);
+        CHECK_INT(kit_lstlast(back) == appended[i], 1);
+        CHECK_INT(kit_lstsize(back), i + 1);
+    }
+    // order is kept: 0, 1, ..., 9, then NULL
+    walk = back;
+    for (int i = 0; i < 10; i++) {
+        CHECK_INT(walk == appended[i], 1);
+        if (walk == NULL)
+            break;
+        CHECK_INT(*(int *)walk->content, i);
+        walk = walk->next;
+    }
+    CHECK_INT(walk == NULL, 1);
+
+    // NULL lst or NULL node: nothing changes, nothing crashes
+    kit_lstadd_back(&back, NULL);
+    CHECK_INT(kit_lstsize(back), 10);
+    kit_list *loose = kit_lstnew(word);
+    kit_lstadd_back(NULL, loose);
+    if (loose != NULL)
+        CHECK_INT(loose->next == NULL, 1);
+    kit_lstadd_back(NULL, NULL);
+    free(loose);
+    free_list(back);
+
+    // appending a node that has a chain behind it appends the whole chain
+    kit_list *first = NULL;
+    kit_list *chain = NULL;
+    for (int i = 0; i < 2; i++)
+        kit_lstadd_back(&first, kit_lstnew(&values[i]));
+    for (int i = 2; i < 5; i++)
+        kit_lstadd_back(&chain, kit_lstnew(&values[i]));
+    kit_list *chain_tail = kit_lstlast(chain);
+    kit_lstadd_back(&first, chain);
+    CHECK_INT(kit_lstsize(first), 5);
+    CHECK_INT(kit_lstlast(first) == chain_tail, 1);
+    free_list(first);
+
     return TEST_RESULT();
 }
