@@ -31,4 +31,5 @@ target_sources(kit PRIVATE
     string/kit_atoi.c
     string/kit_strdup.c
     string/kit_substr.c
+    string/kit_strjoin.c
 )
