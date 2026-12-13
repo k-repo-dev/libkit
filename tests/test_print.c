@@ -2,6 +2,7 @@
 
 #include "kit/print.h"
 #include "kit_test.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -93,6 +94,30 @@ static void test_putendl_fd_case(const char *s)
     if (n != len + 1 || memcmp(buf, s, len) != 0 || buf[len] != '\n') {
         fprintf(stderr, "kit_putendl_fd mismatch: len=%zu: got %zu bytes\n",
                 len, n);
+        kit_test_failures++;
+    }
+}
+
+static void test_putnbr_fd_case(int nbr)
+{
+    int fds[2];
+    char expected[32];
+    char buf[32];
+    size_t len = (size_t)snprintf(expected, sizeof expected, "%d", nbr);
+
+    if (pipe(fds) != 0) {
+        fprintf(stderr, "pipe failed\n");
+        kit_test_failures++;
+        return;
+    }
+    kit_putnbr_fd(nbr, fds[1]);
+    close(fds[1]);
+    size_t n = read_all(fds[0], buf, sizeof buf);
+    close(fds[0]);
+
+    if (n != len || memcmp(buf, expected, len) != 0) {
+        fprintf(stderr, "kit_putnbr_fd mismatch: n=%d: got \"%.*s\"\n", nbr,
+                (int)n, buf);
         kit_test_failures++;
     }
 }
@@ -193,6 +218,36 @@ int main(void)
     }
 
     kit_putendl_fd(word, -1);
+
+    // kit_putnbr_fd
+    for (int n = -1100; n <= 1100; n++)
+        test_putnbr_fd_case(n);
+    for (long long v = INT_MIN; v <= INT_MAX; v += 65521)
+        test_putnbr_fd_case((int)v);
+    for (long long p = 1; p <= INT_MAX; p *= 10) {
+        // around every power of ten, where the digit count changes
+        test_putnbr_fd_case((int)p - 1);
+        test_putnbr_fd_case((int)p);
+        test_putnbr_fd_case((int)-p);
+        test_putnbr_fd_case((int)(1 - p));
+    }
+    test_putnbr_fd_case(INT_MAX);
+    test_putnbr_fd_case(INT_MIN);
+    test_putnbr_fd_case(INT_MIN + 1);
+
+    // three calls: digits back to back, in order, nothing else
+    if (pipe(fds) == 0) {
+        kit_putnbr_fd(-42, fds[1]);
+        kit_putnbr_fd(0, fds[1]);
+        kit_putnbr_fd(INT_MIN, fds[1]);
+        close(fds[1]);
+        size_t n = read_all(fds[0], buf, sizeof buf);
+        close(fds[0]);
+        CHECK_INT(n, 15);
+        CHECK_INT(memcmp(buf, "-420-2147483648", 15), 0);
+    }
+
+    kit_putnbr_fd(42, -1);
 
     return TEST_RESULT();
 }
