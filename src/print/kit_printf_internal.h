@@ -47,10 +47,13 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec);
 void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
                     const char *text, size_t len);
 
-// print value in base, using digits[0..base-1], with a '-' in front if
-// negative: the number code shared by d i u (and the conversions added later)
+// longest prefix kit_pf_number takes ("0x", or a sign)
+#define KIT_PF_PREFIX_MAX 2
+
+// print prefix (e.g. "-" or "0x"), then value in base using digits[0..base-1]:
+// the number code shared by d i u x X p
 void kit_pf_number(kit_pf_out *out, const kit_pf_spec *spec,
-                   unsigned long long value, int negative, unsigned int base,
-                   const char *digits);
+                   unsigned long long value, const char *prefix,
+                   unsigned int base, const char *digits);
 
 #endif

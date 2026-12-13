@@ -1,11 +1,13 @@
 #include "kit/string.h"
 #include "kit_printf_internal.h"
+#include <stdint.h>
 
 void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
                     const char *text, size_t len)
 {
     unsigned char c;
     const char *s;
+    const void *p;
     long long n;
 
     switch (spec->conv) {
@@ -29,11 +31,27 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         kit_pf_number(out, spec,
                       n < 0 ? 0ULL - (unsigned long long)n
                             : (unsigned long long)n,
-                      n < 0, 10, "0123456789");
+                      n < 0 ? "-" : "", 10, "0123456789");
         break;
     case 'u':
-        kit_pf_number(out, spec, va_arg(*ap, unsigned int), 0, 10,
+        kit_pf_number(out, spec, va_arg(*ap, unsigned int), "", 10,
                       "0123456789");
+        break;
+    case 'x':
+        kit_pf_number(out, spec, va_arg(*ap, unsigned int), "", 16,
+                      "0123456789abcdef");
+        break;
+    case 'X':
+        kit_pf_number(out, spec, va_arg(*ap, unsigned int), "", 16,
+                      "0123456789ABCDEF");
+        break;
+    case 'p':
+        p = va_arg(*ap, const void *);
+        if (p == NULL)
+            kit_pf_write(out, "(nil)", 5);
+        else
+            kit_pf_number(out, spec, (uintptr_t)p, "0x", 16,
+                          "0123456789abcdef");
         break;
     default:
         kit_pf_write(out, text, len);
