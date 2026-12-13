@@ -47,6 +47,8 @@ change small, easy to review, and in the style already here.
   `kit/list.h`). Where an issue says `t_list`/`s_list`, use `kit_list`.
 - Headers must stay includable from C++ (that's what the `extern "C"` block is for), so
   no C++ keywords as parameter names: where an issue names a parameter `new`, use `node`.
+  In prototypes write `KIT_RESTRICT` (from `kit/memory.h`), not `restrict`; the `.c`
+  file keeps plain `restrict`.
 - Header guards are `KIT_<MODULE>_H`. Include `<stddef.h>` when a header uses `size_t`.
 - Read bytes through `unsigned char *`. Convert `int c` with `(unsigned char)c` (memory)
   or `(char)c` (strings). Cast away `const` only on a return value, as libc does.
@@ -54,7 +56,7 @@ change small, easy to review, and in the style already here.
   `'\0'` as the search target, and comparing bytes as unsigned.
 - NULL checks:
   - Always check what `malloc` returns. On failure, free anything already allocated and
-    return `NULL`.
+    return `NULL`. Set `errno = ENOMEM` too where the libc original does (calloc, strdup).
   - Functions with a libc original check NULL inputs only where libc does (i.e. not at all).
   - Functions with no libc original (substr, strjoin, strtrim, split, strmapi, striteri,
     put*_fd, lst*) check pointer inputs: return `NULL`, or return early from `void`
@@ -79,6 +81,10 @@ change small, easy to review, and in the style already here.
 - Compare comparison results through `sign()` and pointer results as offsets (`pos()`/`mpos()`).
 - For functions with no libc equivalent (strnstr on glibc, substr, split, itoa, lst*), check
   against hand-written expected values. Free everything so the sanitizer build stays clean.
+- A function that allocates also gets a case in `tests/test_alloc_fail.c`. That test links
+  `kit_alloc_fail`, a copy of the library whose `malloc` calls go to `kit_test_malloc`;
+  `fail_nth(n)` makes the nth one return `NULL`. Fail every allocation in turn and check
+  the function returns `NULL` and frees what it built (the sanitizer build's leak check).
 
 ## Ground rules
 - Change only what the issue needs. Don't reformat, rename or "tidy" existing code.
