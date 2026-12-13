@@ -58,10 +58,6 @@ static void compare_output(FILE *lf, FILE *kf, int lret, int kret,
     }
     free(l);
     free(k);
-    if (lf != NULL)
-        fclose(lf);
-    if (kf != NULL)
-        fclose(kf);
 }
 
 // run libc dprintf and kit_dprintf with the same arguments and compare them;
@@ -77,6 +73,10 @@ static void compare_output(FILE *lf, FILE *kf, int lret, int kret,
             kret_ = kit_dprintf(fileno(kf_), __VA_ARGS__);                     \
         }                                                                      \
         compare_output(lf_, kf_, lret_, kret_, #__VA_ARGS__);                  \
+        if (lf_ != NULL)                                                       \
+            fclose(lf_);                                                       \
+        if (kf_ != NULL)                                                       \
+            fclose(kf_);                                                       \
     } while (0)
 
 // run kit_vdprintf on a temp file and check the bytes and the return value
@@ -106,6 +106,128 @@ static void check_kit(const char *expected, size_t expected_len,
         kit_test_failures++;
     }
     free(out);
+}
+
+// The combination generator: every format is "[%" flags width conv "]",
+// built from the tables below and compared with libc for every value of the
+// conversion's argument type. Later issues extend the tables: more flags in
+// a conversion's row, and new columns (precision, length, *) in run_generator.
+typedef enum { ARG_INT, ARG_UINT, ARG_STR, ARG_PTR } arg_kind;
+
+static const int gen_ints[] = {0,   1,   -1,    7,      -7,      42,
+                               -42, 'A', 12345, -12345, INT_MIN, INT_MAX};
+static const unsigned int gen_uints[] = {0,   1,    7,          42,
+                                         255, 4096, 0xdeadbeef, UINT_MAX};
+static const char *const gen_strs[] = {"", "a", "chant", "chanterelle",
+                                       "\xff high"};
+static char gen_array[4];
+static const void *const gen_ptrs[] = {gen_array, gen_array + 3, "literal"};
+
+// each conversion with its argument type and the flags that apply to it
+static const struct gen_conv {
+    char conv;
+    arg_kind kind;
+    const char *flags;
+} gen_convs[] = {
+    {'c', ARG_INT, "-"},  {'s', ARG_STR, "-"},  {'p', ARG_PTR, "-"},
+    {'d', ARG_INT, "-"},  {'i', ARG_INT, "-"},  {'u', ARG_UINT, "-"},
+    {'x', ARG_UINT, "-"}, {'X', ARG_UINT, "-"},
+};
+
+static const char *const gen_widths[] = {"",  "0",  "1",  "2",  "3",    "5",
+                                         "8", "11", "14", "20", "10000"};
+
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+static FILE *gen_lib;
+static FILE *gen_kit;
+
+static size_t gen_values(arg_kind kind)
+{
+    switch (kind) {
+    case ARG_INT:
+        return COUNT(gen_ints);
+    case ARG_UINT:
+        return COUNT(gen_uints);
+    case ARG_STR:
+        return COUNT(gen_strs);
+    default:
+        return COUNT(gen_ptrs);
+    }
+}
+
+// empty a reused temp file before the next case
+static void gen_reset(FILE *f)
+{
+    if (ftruncate(fileno(f), 0) != 0 || lseek(fileno(f), 0, SEEK_SET) != 0)
+        kit_test_failures++;
+}
+
+static void gen_case(const char *fmt, arg_kind kind, size_t v)
+{
+    int lfd = fileno(gen_lib);
+    int kfd = fileno(gen_kit);
+    int lret;
+    int kret;
+
+    gen_reset(gen_lib);
+    gen_reset(gen_kit);
+    switch (kind) {
+    case ARG_INT:
+        lret = dprintf(lfd, fmt, gen_ints[v]);
+        kret = kit_dprintf(kfd, fmt, gen_ints[v]);
+        break;
+    case ARG_UINT:
+        lret = dprintf(lfd, fmt, gen_uints[v]);
+        kret = kit_dprintf(kfd, fmt, gen_uints[v]);
+        break;
+    case ARG_STR:
+        lret = dprintf(lfd, fmt, gen_strs[v]);
+        kret = kit_dprintf(kfd, fmt, gen_strs[v]);
+        break;
+    default:
+        lret = dprintf(lfd, fmt, gen_ptrs[v]);
+        kret = kit_dprintf(kfd, fmt, gen_ptrs[v]);
+        break;
+    }
+    compare_output(gen_lib, gen_kit, lret, kret, fmt);
+}
+
+static void run_generator(void)
+{
+    char flags[8];
+    char fmt[64];
+
+    gen_lib = tmpfile();
+    gen_kit = tmpfile();
+    if (gen_lib == NULL || gen_kit == NULL) {
+        fprintf(stderr, "generator: tmpfile failed\n");
+        kit_test_failures++;
+    } else {
+        for (size_t c = 0; c < COUNT(gen_convs); c++) {
+            const struct gen_conv *conv = &gen_convs[c];
+            size_t nflags = strlen(conv->flags);
+
+            // every subset of the conversion's flags
+            for (unsigned int mask = 0; mask < (1u << nflags); mask++) {
+                size_t f = 0;
+                for (size_t b = 0; b < nflags; b++)
+                    if (mask & (1u << b))
+                        flags[f++] = conv->flags[b];
+                flags[f] = '\0';
+                for (size_t w = 0; w < COUNT(gen_widths); w++) {
+                    snprintf(fmt, sizeof fmt, "[%%%s%s%c]", flags,
+                             gen_widths[w], conv->conv);
+                    for (size_t v = 0; v < gen_values(conv->kind); v++)
+                        gen_case(fmt, conv->kind, v);
+                }
+            }
+        }
+    }
+    if (gen_lib != NULL)
+        fclose(gen_lib);
+    if (gen_kit != NULL)
+        fclose(gen_kit);
 }
 
 int main(void)
@@ -245,6 +367,40 @@ int main(void)
     check_kit("a%yb", 4, 4, "a%yb");
     check_kit("abc", 3, 3, "abc%");
     check_kit("", 0, 0, "%");
+
+    // width and the - flag: every combination, compared with libc
+    run_generator();
+
+    check_kit("[   42]", 7, 7, "[%5d]", 42);
+    check_kit("[42   ]", 7, 7, "[%-5d]", 42);
+    check_kit("[  ab]", 6, 6, "[%4s]", "ab");
+    check_kit("[ab  ]", 6, 6, "[%--4s]", "ab");
+    // decided: width on %% is ignored; NULL text pads like any other text
+    check_kit("[%]", 3, 3, "[%5%]");
+    check_kit("[%]", 3, 3, "[%-5%]");
+    check_kit("[  (null)]", 10, 10, "[%8s]", (char *)NULL);
+    check_kit("[(null)  ]", 10, 10, "[%-8s]", (char *)NULL);
+    check_kit("[   (nil)]", 10, 10, "[%8p]", (void *)NULL);
+    check_kit("[(nil)   ]", 10, 10, "[%-8p]", (void *)NULL);
+    // an unknown conversion prints its whole spec as-is, like glibc
+    check_kit("[%-5y]", 6, 6, "[%-5y]");
+    check_kit("ab", 2, 2, "ab%-5");
+
+    // a width past INT_MAX, or a field that would pass INT_MAX in total,
+    // fails with EOVERFLOW before writing the field
+    FILE *big = tmpfile();
+    if (big != NULL) {
+        errno = 0;
+        CHECK_INT(kit_dprintf(fileno(big), "%2147483648d", 1), -1);
+        CHECK_INT(errno, EOVERFLOW);
+        errno = 0;
+        CHECK_INT(kit_dprintf(fileno(big), "%99999999999999999999d", 1), -1);
+        CHECK_INT(errno, EOVERFLOW);
+        errno = 0;
+        CHECK_INT(kit_dprintf(fileno(big), "x%2147483647d", 1), -1);
+        CHECK_INT(errno, EOVERFLOW);
+        fclose(big);
+    }
 
     // write errors return -1
     errno = 0;
