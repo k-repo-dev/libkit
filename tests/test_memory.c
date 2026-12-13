@@ -1,5 +1,6 @@
 #include "kit/memory.h"
 #include "kit_test.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -115,6 +116,37 @@ static void test_memcmp_case(size_t off, size_t n, size_t diff, unsigned char x,
                 off, n, diff, x, y, actual, expected);
         kit_test_failures++;
     }
+}
+
+static void test_calloc_case(size_t nmemb, size_t size)
+{
+    size_t total = nmemb * size;
+
+    // leave a dirty freed block behind so malloc may hand it back unzeroed
+    unsigned char *dirty = malloc(total);
+    if (dirty != NULL) {
+        memset(dirty, 0xa5, total);
+        free(dirty);
+    }
+
+    unsigned char *actual = kit_calloc(nmemb, size);
+    unsigned char *expected = calloc(nmemb, size);
+
+    if (total > 0 && actual == NULL) {
+        fprintf(stderr, "kit_calloc mismatch: nmemb=%zu size=%zu: got NULL\n",
+                nmemb, size);
+        kit_test_failures++;
+    } else if (total > 0 && expected != NULL &&
+               memcmp(actual, expected, total) != 0) {
+        fprintf(stderr, "kit_calloc mismatch: nmemb=%zu size=%zu: not zeroed\n",
+                nmemb, size);
+        kit_test_failures++;
+    }
+    // touch every byte: ASan flags a block smaller than nmemb * size
+    if (actual != NULL)
+        memset(actual, 'k', total);
+    free(actual);
+    free(expected);
 }
 
 int main(void)
@@ -233,6 +265,36 @@ int main(void)
     }
     free(c1);
     free(c2);
+
+    // kit_calloc
+    const size_t sizes[] = {0, 1, 2, 3, 4, 7, 8, 16, sizeof(long double), 100};
+
+    for (size_t nmemb = 0; nmemb <= 20; nmemb++)
+        for (size_t s = 0; s < sizeof sizes / sizeof sizes[0]; s++)
+            test_calloc_case(nmemb, sizes[s]);
+    test_calloc_case(1000, 1000);
+    test_calloc_case(1, 1 << 20);
+
+    // nmemb * size overflows size_t: must fail, not allocate a short block
+    CHECK_INT(kit_calloc(SIZE_MAX, 2) == NULL, 1);
+    CHECK_INT(kit_calloc(2, SIZE_MAX) == NULL, 1);
+    CHECK_INT(kit_calloc(SIZE_MAX / 2 + 1, 2) == NULL, 1);
+    CHECK_INT(kit_calloc(SIZE_MAX, SIZE_MAX) == NULL, 1);
+    CHECK_INT(kit_calloc((SIZE_MAX >> 4) + 1, 16) == NULL, 1);
+
+    // zero-sized requests give NULL or a pointer free() accepts
+    free(kit_calloc(0, 0));
+    free(kit_calloc(0, 16));
+    free(kit_calloc(16, 0));
+
+    int *ints = kit_calloc(5, sizeof(int));
+    if (ints != NULL) {
+        for (size_t i = 0; i < 5; i++)
+            CHECK_INT(ints[i], 0);
+        ints[4] = 42;
+        CHECK_INT(ints[4], 42);
+    }
+    free(ints);
 
     return TEST_RESULT();
 }
