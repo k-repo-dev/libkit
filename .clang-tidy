@@ -1,0 +1,8 @@
+# Signatures must match libc, so bugprone-easily-swappable-parameters findings
+# can't be acted on.
+Checks: >-
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  -bugprone-easily-swappable-parameters
+WarningsAsErrors: '*'

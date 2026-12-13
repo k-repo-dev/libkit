@@ -48,3 +48,16 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang-format-18
       - name: Check Formatting
         run: clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h')
+  clang-tidy:
+    name: clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-tidy
+        run: sudo apt-get update && sudo apt-get install -y clang-tidy-18
+      - name: Configure
+        # Tests off: the kit_alloc_fail copy would list every src/ file twice
+        # in compile_commands.json, with malloc renamed.
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKIT_BUILD_TESTS=OFF
+      - name: Run clang-tidy
+        run: clang-tidy-18 -p build $(git ls-files 'src/*.c')
