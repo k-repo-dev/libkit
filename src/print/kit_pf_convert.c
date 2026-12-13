@@ -9,7 +9,7 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
     const char *s;
     const void *p;
     long long n;
-    kit_pf_spec no_precision;
+    kit_pf_spec plain;
 
     switch (spec->conv) {
     case '%':
@@ -57,10 +57,11 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         if (p == NULL)
             kit_pf_field(out, spec, "(nil)", 5, 0, 0);
         else {
-            // decided: precision is ignored for %p
-            no_precision = *spec;
-            no_precision.precision = -1;
-            kit_pf_number(out, &no_precision, (uintptr_t)p, "0x", 16,
+            // decided: precision and the 0 flag are ignored for %p
+            plain = *spec;
+            plain.precision = -1;
+            plain.flags &= ~(unsigned int)KIT_PF_ZERO;
+            kit_pf_number(out, &plain, (uintptr_t)p, "0x", 16,
                           "0123456789abcdef");
         }
         break;

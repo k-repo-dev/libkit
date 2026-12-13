@@ -7,6 +7,8 @@ static unsigned int flag_bit(char c)
     switch (c) {
     case '-':
         return KIT_PF_MINUS;
+    case '0':
+        return KIT_PF_ZERO;
     default:
         return 0;
     }
