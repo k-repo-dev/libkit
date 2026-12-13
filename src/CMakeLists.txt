@@ -33,4 +33,5 @@ target_sources(kit PRIVATE
     string/kit_substr.c
     string/kit_strjoin.c
     string/kit_strtrim.c
+    string/kit_split.c
 )
