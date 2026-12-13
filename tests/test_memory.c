@@ -1,5 +1,6 @@
 #include "kit/memory.h"
 #include "kit_test.h"
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -281,6 +282,14 @@ int main(void)
     CHECK_INT(kit_calloc(SIZE_MAX / 2 + 1, 2) == NULL, 1);
     CHECK_INT(kit_calloc(SIZE_MAX, SIZE_MAX) == NULL, 1);
     CHECK_INT(kit_calloc((SIZE_MAX >> 4) + 1, 16) == NULL, 1);
+
+    // ...and set errno to ENOMEM, like calloc(3)
+    errno = 0;
+    CHECK_INT(kit_calloc(SIZE_MAX, 2) == NULL, 1);
+    CHECK_INT(errno, ENOMEM);
+    errno = 0;
+    CHECK_INT(kit_calloc(2, SIZE_MAX) == NULL, 1);
+    CHECK_INT(errno, ENOMEM);
 
     // zero-sized requests give NULL or a pointer free() accepts
     free(kit_calloc(0, 0));
