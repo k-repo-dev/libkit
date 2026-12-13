@@ -1,11 +1,6 @@
 #include "kit/memory.h"
+#include "kit_word.h"
 #include <stdint.h>
-
-#ifdef __GNUC__
-// may_alias: a word store may alias whatever type the buffer really holds,
-// so it is valid for any buffer, not only malloc'd memory (GCC and Clang)
-typedef uint64_t __attribute__((__may_alias__)) kit_word;
-#endif
 
 void *kit_memset(void *s, int c, size_t n)
 {
