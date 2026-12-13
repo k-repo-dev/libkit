@@ -45,11 +45,12 @@ int kit_pf_room(kit_pf_out *out, size_t n);
 void kit_pf_write(kit_pf_out *out, const char *s, size_t n);
 // write n copies of c
 void kit_pf_pad(kit_pf_out *out, char c, size_t n);
-// write s padded with spaces to the spec's width (on the right with -)
+// write s padded with spaces to the spec's width (on the right with -), with
+// zeros '0's inserted after its first split bytes (a number's prefix)
 void kit_pf_field(kit_pf_out *out, const kit_pf_spec *spec, const char *s,
-                  size_t len);
+                  size_t len, size_t split, size_t zeros);
 // parse the spec after a '%'; returns the position after it, or NULL if the
-// width doesn't fit in an int
+// width or precision doesn't fit in an int
 const char *kit_pf_parse(const char *format, kit_pf_spec *spec);
 // print one conversion; text/len is the whole spec, printed as-is if unknown
 void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,

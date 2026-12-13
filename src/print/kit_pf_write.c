@@ -47,16 +47,23 @@ void kit_pf_pad(kit_pf_out *out, char c, size_t n)
 }
 
 void kit_pf_field(kit_pf_out *out, const kit_pf_spec *spec, const char *s,
-                  size_t len)
+                  size_t len, size_t split, size_t zeros)
 {
-    size_t pad = (size_t)spec->width > len ? (size_t)spec->width - len : 0;
+    size_t body = len + zeros;
+    size_t pad = (size_t)spec->width > body ? (size_t)spec->width - body : 0;
 
     // check the whole field first, so a huge width fails before any output
-    if (!kit_pf_room(out, len + pad))
+    if (!kit_pf_room(out, body + pad))
         return;
     if (!(spec->flags & KIT_PF_MINUS))
         kit_pf_pad(out, ' ', pad);
-    kit_pf_write(out, s, len);
+    if (zeros == 0) {
+        kit_pf_write(out, s, len);
+    } else {
+        kit_pf_write(out, s, split);
+        kit_pf_pad(out, '0', zeros);
+        kit_pf_write(out, s + split, len - split);
+    }
     if (spec->flags & KIT_PF_MINUS)
         kit_pf_pad(out, ' ', pad);
 }
