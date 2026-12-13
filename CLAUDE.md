@@ -37,6 +37,8 @@ change small, easy to review, and in the style already here.
 - Add tests to `tests/test_<module>.c`. A new module gets a new test file plus
   `kit_add_test(test_<module>)` in `tests/CMakeLists.txt`.
 - Modules: ascii, memory, string, list, print (`list.h` and `print.h` are still empty).
+  Don't create a new module unasked: number/string conversions (atoi, itoa) go in string,
+  allocation (calloc) in memory. Ask if a function fits none of them.
 
 ## C conventions
 - Public names start with `kit_`. Signatures match libc/man 3 exactly (`size_t` lengths,
@@ -45,8 +47,14 @@ change small, easy to review, and in the style already here.
 - Read bytes through `unsigned char *`. Convert `int c` with `(unsigned char)c` (memory)
   or `(char)c` (strings). Cast away `const` only on a return value, as libc does.
 - Match libc behaviour exactly, including edge cases: `n == 0`, `c` outside 0–255,
-  `'\0'` as the search target, and comparing bytes as unsigned. Add no NULL checks libc
-  doesn't have.
+  `'\0'` as the search target, and comparing bytes as unsigned.
+- NULL checks:
+  - Always check what `malloc` returns. On failure, free anything already allocated and
+    return `NULL`.
+  - Functions with a libc original check NULL inputs only where libc does (i.e. not at all).
+  - Functions with no libc original (substr, strjoin, strtrim, split, strmapi, striteri,
+    put*_fd, lst*) check pointer inputs: return `NULL`, or return early from `void`
+    functions. Test that case.
 - `src/` may call only the external functions the issue lists (e.g. malloc, free, write).
   Reusing other `kit_` functions is fine (e.g. `kit_strlen`).
 - Declare the loop variable in the `for` (`for (size_t i = 0; ...)`). No braces around a
