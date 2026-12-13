@@ -11,6 +11,20 @@ if (KIT_SANITIZE)
     add_link_options(-fsanitize=address,undefined)
 endif() 
 
+option(KIT_FUZZ "Build libFuzzer targets in fuzz/ (Clang only)" OFF)
+if (KIT_FUZZ)
+    if (NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+        message(FATAL_ERROR "KIT_FUZZ needs Clang with libFuzzer, but the C "
+                            "compiler is ${CMAKE_C_COMPILER_ID}. Configure with CC=clang.")
+    endif()
+    # ASan and UBSan for everything, so they check the kit_ functions too
+    # (coverage for the fuzzer is added to the kit target in fuzz/)
+    add_compile_options(-fsanitize=address,undefined
+                        -fno-sanitize-recover=all
+                        -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 add_library(kit)
 add_library(kit::kit ALIAS kit)
 
@@ -28,4 +42,8 @@ option(KIT_BUILD_TESTS "Build libkit tests" ${PROJECT_IS_TOP_LEVEL})
 if(KIT_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(KIT_FUZZ)
+    add_subdirectory(fuzz)
 endif()
