@@ -19,6 +19,7 @@ int kit_atoi(const char *nptr);
 char *kit_strdup(const char *s);
 char *kit_substr(char const *s, unsigned int start, size_t len);
 char *kit_strjoin(char const *s1, char const *s2);
+char *kit_strtrim(char const *s1, char const *set);
 
 #ifdef __cplusplus
 }
