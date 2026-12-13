@@ -43,6 +43,9 @@ typedef struct kit_pf_out {
 int kit_pf_room(kit_pf_out *out, size_t n);
 // write all n bytes, or set out->failed (errno from write, or EOVERFLOW)
 void kit_pf_write(kit_pf_out *out, const char *s, size_t n);
+// fields up to this size are written with one write() call
+#define KIT_PF_SMALL_FIELD 256
+
 // write n copies of c
 void kit_pf_pad(kit_pf_out *out, char c, size_t n);
 // write s padded with spaces to the spec's width (on the right with -), with

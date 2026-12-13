@@ -25,6 +25,11 @@ void kit_pf_number(kit_pf_out *out, const kit_pf_spec *spec,
     // the precision is the minimum number of digits
     if (spec->precision >= 0 && (size_t)spec->precision > len)
         zeros = (size_t)spec->precision - len;
+    // the 0 flag fills the width with zeros instead, unless - or a precision
+    // is given
+    else if ((spec->flags & KIT_PF_ZERO) && !(spec->flags & KIT_PF_MINUS) &&
+             spec->precision < 0 && (size_t)spec->width > prefix_len + len)
+        zeros = (size_t)spec->width - prefix_len - len;
     i -= prefix_len;
     kit_memcpy(buf + i, prefix, prefix_len);
     kit_pf_field(out, spec, buf + i, prefix_len + len, prefix_len, zeros);
