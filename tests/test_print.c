@@ -69,6 +69,34 @@ static void test_putstr_fd_case(const char *s)
     }
 }
 
+static void test_putendl_fd_case(const char *s)
+{
+    int fds[2];
+    static char buf[OUT_SIZE];
+    size_t len = strlen(s);
+    // exact-size copy: ASan flags any read past the '\0'
+    char *copy = malloc(len + 1);
+
+    if (copy == NULL || pipe(fds) != 0) {
+        fprintf(stderr, "setup failed\n");
+        kit_test_failures++;
+        free(copy);
+        return;
+    }
+    memcpy(copy, s, len + 1);
+    kit_putendl_fd(copy, fds[1]);
+    close(fds[1]);
+    size_t n = read_all(fds[0], buf, sizeof buf);
+    close(fds[0]);
+    free(copy);
+
+    if (n != len + 1 || memcmp(buf, s, len) != 0 || buf[len] != '\n') {
+        fprintf(stderr, "kit_putendl_fd mismatch: len=%zu: got %zu bytes\n",
+                len, n);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
     // kit_putchar_fd
@@ -130,6 +158,41 @@ int main(void)
 
     char word[] = "chant";
     kit_putstr_fd(word, -1);
+
+    // kit_putendl_fd
+    for (size_t i = 0; i < sizeof strs / sizeof strs[0]; i++)
+        test_putendl_fd_case(strs[i]);
+
+    // stops at the first '\0', then the newline
+    if (pipe(fds) == 0) {
+        kit_putendl_fd(embedded, fds[1]);
+        close(fds[1]);
+        size_t n = read_all(fds[0], buf, sizeof buf);
+        close(fds[0]);
+        CHECK_INT(n, 3);
+        CHECK_INT(memcmp(buf, "ab\n", 3), 0);
+    }
+
+    // two calls: two lines, in order
+    if (pipe(fds) == 0) {
+        kit_putendl_fd(word, fds[1]);
+        kit_putendl_fd(word, fds[1]);
+        close(fds[1]);
+        size_t n = read_all(fds[0], buf, sizeof buf);
+        close(fds[0]);
+        CHECK_INT(n, 12);
+        CHECK_INT(memcmp(buf, "chant\nchant\n", 12), 0);
+    }
+
+    // NULL s: writes nothing at all, not even the newline
+    if (pipe(fds) == 0) {
+        kit_putendl_fd(NULL, fds[1]);
+        close(fds[1]);
+        CHECK_INT(read_all(fds[0], buf, sizeof buf), 0);
+        close(fds[0]);
+    }
+
+    kit_putendl_fd(word, -1);
 
     return TEST_RESULT();
 }
