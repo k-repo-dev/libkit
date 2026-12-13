@@ -170,6 +170,22 @@ static void test_atoi_case(const char *s)
     }
 }
 
+static void test_strdup_case(const char *s)
+{
+    size_t len = strlen(s);
+    char *dup = kit_strdup(s);
+
+    if (dup == NULL || dup == s || memcmp(dup, s, len + 1) != 0) {
+        fprintf(stderr, "kit_strdup mismatch: s=\"%s\" len=%zu\n", s, len);
+        kit_test_failures++;
+    } else {
+        // write every byte: ASan flags a copy shorter than len + 1
+        memset(dup, '#', len + 1);
+        CHECK_INT(strlen(s), len);
+    }
+    free(dup);
+}
+
 int main(void)
 {
     // kit_strlen
@@ -369,6 +385,40 @@ int main(void)
         CHECK_INT(kit_atoi(digits), 12);
     }
     free(digits);
+
+    // kit_strdup
+    for (size_t i = 0; i < NCASES; i++)
+        test_strdup_case(cases[i]);
+    test_strdup_case(all);
+
+    char grow[SBUF];
+    for (size_t len = 0; len < SBUF; len++) {
+        for (size_t i = 0; i < len; i++)
+            grow[i] = (char)('a' + i % 26);
+        grow[len] = '\0';
+        test_strdup_case(grow);
+    }
+
+    char *dup = kit_strdup("chanterelle");
+    if (dup != NULL) {
+        CHECK_INT(strcmp(dup, "chanterelle"), 0);
+        dup[0] = 'C';
+        CHECK_INT(strcmp(dup, "Chanterelle"), 0);
+    }
+    free(dup);
+
+    char *exact = malloc(6);
+    if (exact != NULL) {
+        memcpy(exact, "chant", 6);
+        char *copy = kit_strdup(exact);
+        if (copy != NULL) {
+            CHECK_INT(strcmp(copy, "chant"), 0);
+            copy[0] = 'x';
+            CHECK_INT(strcmp(exact, "chant"), 0);
+        }
+        free(copy);
+    }
+    free(exact);
 
     return TEST_RESULT();
 }
