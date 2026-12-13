@@ -22,6 +22,7 @@ target_sources(kit PRIVATE
     print/kit_putchar_fd.c
     print/kit_putstr_fd.c
     print/kit_putendl_fd.c
+    print/kit_putnbr_fd.c
 
     #string
     string/kit_strlen.c
