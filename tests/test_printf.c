@@ -3,6 +3,7 @@
 #include "kit/print.h"
 #include "kit_test.h"
 #include <errno.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -143,6 +144,52 @@ int main(void)
     CHECK_PRINTF("%s", "\xff\xfe high bytes");
     CHECK_PRINTF("%s", long_text);
     CHECK_PRINTF("%s%s", "", "");
+
+    // %d and %i: edges, powers of ten and their neighbours, a spread
+    const int ints[] = {0,    1,       -1,          9,           -9,
+                        10,   -10,     99,          -99,         100,
+                        -100, INT_MIN, INT_MIN + 1, INT_MAX - 1, INT_MAX};
+    for (size_t i = 0; i < sizeof ints / sizeof ints[0]; i++) {
+        CHECK_PRINTF("%d", ints[i]);
+        CHECK_PRINTF("%i", ints[i]);
+        CHECK_PRINTF("[%d|%i]", ints[i], ints[i]);
+    }
+    for (long long p = 1; p < INT_MAX; p *= 10) {
+        for (long long d = -1; d <= 1; d++) {
+            CHECK_PRINTF("%d", (int)(p + d));
+            CHECK_PRINTF("%i", (int)-(p + d));
+        }
+    }
+    for (long long v = INT_MIN; v <= INT_MAX; v += 4294967LL) {
+        CHECK_PRINTF("%d", (int)v);
+        CHECK_PRINTF("%i", (int)v);
+    }
+
+    // %u, including negative ints, which libc converts to unsigned int
+    const unsigned int uns[] = {0,
+                                1,
+                                9,
+                                10,
+                                99,
+                                100,
+                                (unsigned int)INT_MAX,
+                                (unsigned int)INT_MAX + 1,
+                                UINT_MAX - 1,
+                                UINT_MAX};
+    for (size_t i = 0; i < sizeof uns / sizeof uns[0]; i++)
+        CHECK_PRINTF("%u", uns[i]);
+    for (size_t i = 0; i < sizeof ints / sizeof ints[0]; i++)
+        CHECK_PRINTF("%u", ints[i]);
+    for (unsigned long long v = 0; v <= UINT_MAX; v += 4294967ULL)
+        CHECK_PRINTF("%u", (unsigned int)v);
+    CHECK_PRINTF("%d %i %u%%%s%c", -7, 8, 9u, "x", 'y');
+
+    check_kit("-42", 3, 3, "%d", -42);
+    check_kit("[42|-42]", 8, 8, "[%i|%d]", 42, -42);
+    check_kit("0", 1, 1, "%u", 0u);
+    check_kit("-2147483648", 11, 11, "%d", INT_MIN);
+    check_kit("4294967295", 10, 10, "%u", UINT_MAX);
+    check_kit("4294967295", 10, 10, "%u", -1);
 
     // several conversions in one format
     CHECK_PRINTF("%s has %c%c and is 100%% %s", "chanterelle", 'e', 'r',
