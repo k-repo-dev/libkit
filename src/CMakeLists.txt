@@ -39,6 +39,7 @@ target_sources(kit PRIVATE
     print/kit_pf_write.c
     print/kit_pf_parse.c
     print/kit_pf_convert.c
+    print/kit_pf_number.c
 
     #string
     string/kit_strlen.c
