@@ -45,6 +45,16 @@ static void del_count(void *content)
     del_last = content;
 }
 
+// remembers the order of the contents it is given, then frees them
+static void *del_seen[32];
+
+static void del_record(void *content)
+{
+    if (del_calls < 32)
+        del_seen[del_calls] = content;
+    del_free(content);
+}
+
 int main(void)
 {
     // kit_lstnew
@@ -287,6 +297,67 @@ int main(void)
         CHECK_INT(*(int *)kept->content, 2);
     free(kept);
     kit_lstdelone(NULL, NULL);
+
+    // kit_lstclear: every node and content freed (leak check in the
+    // sanitizer build), first to last, and the list pointer set to NULL
+    kit_list *cleared = NULL;
+    void *contents[20];
+    for (int i = 0; i < 20; i++) {
+        contents[i] = malloc(8);
+        kit_list *node = kit_lstnew(contents[i]);
+        if (node == NULL) {
+            free(contents[i]);
+            contents[i] = NULL;
+            continue;
+        }
+        kit_lstadd_back(&cleared, node);
+    }
+    int nodes_made = kit_lstsize(cleared);
+    del_calls = 0;
+    kit_lstclear(&cleared, del_record);
+    CHECK_INT(cleared == NULL, 1);
+    CHECK_INT(del_calls, nodes_made);
+    for (int i = 0, k = 0; i < 20 && k < 32; i++) {
+        if (contents[i] == NULL)
+            continue;
+        CHECK_INT(del_seen[k] == contents[i], 1);
+        k++;
+    }
+
+    // clearing from the middle: only that node and its successors go
+    kit_list *part = NULL;
+    for (int i = 0; i < 4; i++)
+        kit_lstadd_back(&part, kit_lstnew(&values[i]));
+    if (part != NULL) {
+        del_calls = 0;
+        kit_lstclear(&part->next, del_count);
+        CHECK_INT(part->next == NULL, 1);
+        CHECK_INT(del_calls, 3);
+        CHECK_INT(kit_lstsize(part), 1);
+        CHECK_INT(*(int *)part->content, 0);
+    }
+    free_list(part);
+
+    // empty list: del is never called, the pointer stays NULL
+    kit_list *none = NULL;
+    del_calls = 0;
+    kit_lstclear(&none, del_count);
+    CHECK_INT(del_calls, 0);
+    CHECK_INT(none == NULL, 1);
+
+    // NULL lst or NULL del: nothing is called or freed
+    kit_list *intact = NULL;
+    for (int i = 0; i < 3; i++)
+        kit_lstadd_back(&intact, kit_lstnew(&values[i]));
+    kit_list *intact_head = intact;
+    del_calls = 0;
+    kit_lstclear(&intact, NULL);
+    CHECK_INT(intact == intact_head, 1);
+    CHECK_INT(kit_lstsize(intact), 3);
+    kit_lstclear(NULL, del_count);
+    CHECK_INT(del_calls, 0);
+    kit_lstclear(NULL, NULL);
+    free_list(intact);
 
     return TEST_RESULT();
 }
