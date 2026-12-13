@@ -11,3 +11,19 @@ kit_add_test(test_string)
 kit_add_test(test_memory)
 kit_add_test(test_print)
 kit_add_test(test_list)
+
+# A second, static copy of the library in which every malloc call goes to
+# kit_test_malloc (defined in test_alloc_fail.c), so that test can make
+# allocations fail on purpose. The real kit library is not changed.
+get_target_property(KIT_SOURCES kit SOURCES)
+add_library(kit_alloc_fail STATIC ${KIT_SOURCES})
+target_include_directories(kit_alloc_fail PUBLIC ${PROJECT_SOURCE_DIR}/include)
+target_compile_definitions(kit_alloc_fail PRIVATE malloc=kit_test_malloc)
+set_target_properties(kit_alloc_fail PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+target_compile_options(kit_alloc_fail PRIVATE -Wall -Wextra -Werror)
+
+add_executable(test_alloc_fail test_alloc_fail.c)
+target_link_libraries(test_alloc_fail PRIVATE kit_alloc_fail)
+set_target_properties(test_alloc_fail PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+target_compile_options(test_alloc_fail PRIVATE -Wall -Wextra -Werror)
+add_test(NAME test_alloc_fail COMMAND test_alloc_fail)
