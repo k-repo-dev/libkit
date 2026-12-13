@@ -55,6 +55,22 @@ static void del_record(void *content)
     del_free(content);
 }
 
+// f callbacks for kit_lstiter
+static void iter_bump(void *content)
+{
+    (*(int *)content)++;
+}
+
+static void *iter_seen[32];
+static int iter_calls;
+
+static void iter_note(void *content)
+{
+    if (iter_calls < 32)
+        iter_seen[iter_calls] = content;
+    iter_calls++;
+}
+
 int main(void)
 {
     // kit_lstnew
@@ -358,6 +374,52 @@ int main(void)
     CHECK_INT(del_calls, 0);
     kit_lstclear(NULL, NULL);
     free_list(intact);
+
+    // kit_lstiter
+    int counters[8] = {0, 10, 20, 30, 40, 50, 60, 70};
+    kit_list *iterated = NULL;
+    for (int i = 0; i < 8; i++)
+        kit_lstadd_back(&iterated, kit_lstnew(&counters[i]));
+    int iter_size = kit_lstsize(iterated);
+
+    // f changes every content in place, once
+    kit_lstiter(iterated, iter_bump);
+    for (int i = 0; i < iter_size; i++)
+        CHECK_INT(counters[i], i * 10 + 1);
+
+    // f sees every node's content, first to last
+    iter_calls = 0;
+    kit_lstiter(iterated, iter_note);
+    CHECK_INT(iter_calls, iter_size);
+    walk = iterated;
+    for (int i = 0; i < iter_calls && i < 32 && walk != NULL; i++) {
+        CHECK_INT(iter_seen[i] == walk->content, 1);
+        walk = walk->next;
+    }
+
+    // the list itself is unchanged
+    CHECK_INT(kit_lstsize(iterated), iter_size);
+
+    // NULL f: nothing happens; NULL list: f is never called
+    kit_lstiter(iterated, NULL);
+    for (int i = 0; i < iter_size; i++)
+        CHECK_INT(counters[i], i * 10 + 1);
+    iter_calls = 0;
+    kit_lstiter(NULL, iter_note);
+    CHECK_INT(iter_calls, 0);
+    kit_lstiter(NULL, NULL);
+    free_list(iterated);
+
+    // NULL content is handed to f too
+    kit_list *holes = NULL;
+    kit_lstadd_back(&holes, kit_lstnew(NULL));
+    kit_lstadd_back(&holes, kit_lstnew(&counters[0]));
+    iter_calls = 0;
+    iter_seen[0] = &counters[0];
+    kit_lstiter(holes, iter_note);
+    CHECK_INT(iter_calls, kit_lstsize(holes));
+    CHECK_INT(iter_seen[0] == NULL, 1);
+    free_list(holes);
 
     return TEST_RESULT();
 }
