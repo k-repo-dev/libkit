@@ -16,7 +16,7 @@ static char **free_words(char **words, size_t n)
 {
     for (size_t i = 0; i < n; i++)
         free(words[i]);
-    free(words);
+    free((void *)words);
     return NULL;
 }
 
@@ -29,7 +29,7 @@ char **kit_split(char const *s, char c)
 
     if (s == NULL)
         return NULL;
-    words = malloc((count_words(s, c) + 1) * sizeof(char *));
+    words = (char **)malloc((count_words(s, c) + 1) * sizeof(char *));
     if (words == NULL)
         return NULL;
     while (s[i] != '\0') {
