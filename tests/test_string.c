@@ -314,6 +314,61 @@ static void test_itoa_case(int n)
     free(actual);
 }
 
+static char map_upper(unsigned int i, char c)
+{
+    (void)i;
+    return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
+}
+
+static char map_index(unsigned int i, char c)
+{
+    (void)c;
+    return (char)('0' + i % 10);
+}
+
+static char map_shift(unsigned int i, char c)
+{
+    return (char)(c + i);
+}
+
+// records every call, to check f runs once per char, in order
+static unsigned int rec_index[300];
+static char rec_char[300];
+static size_t rec_calls;
+
+static char map_record(unsigned int i, char c)
+{
+    if (rec_calls < 300) {
+        rec_index[rec_calls] = i;
+        rec_char[rec_calls] = c;
+    }
+    rec_calls++;
+    return c;
+}
+
+static void test_strmapi_case(const char *s, char (*f)(unsigned int, char))
+{
+    char expected[300];
+    size_t len = strlen(s);
+
+    for (size_t i = 0; i < len; i++)
+        expected[i] = f((unsigned int)i, s[i]);
+    expected[len] = '\0';
+
+    rec_calls = 0;
+    char *actual = kit_strmapi(s, f);
+
+    if (actual == NULL || actual == s ||
+        memcmp(actual, expected, len + 1) != 0) {
+        fprintf(stderr, "kit_strmapi mismatch: s=\"%s\"\n", s);
+        kit_test_failures++;
+    } else {
+        // write every byte: ASan flags a block shorter than len + 1
+        memset(actual, '#', len + 1);
+    }
+    free(actual);
+}
+
 int main(void)
 {
     // kit_strlen
@@ -778,6 +833,57 @@ int main(void)
     if (itoa != NULL)
         CHECK_INT(strcmp(itoa, "-42"), 0);
     free(itoa);
+
+    // kit_strmapi
+    char (*mappers[])(unsigned int, char) = {map_upper, map_index, map_shift,
+                                             map_record};
+
+    for (size_t i = 0; i < NCASES; i++)
+        for (size_t m = 0; m < sizeof mappers / sizeof mappers[0]; m++)
+            test_strmapi_case(cases[i], mappers[m]);
+    for (size_t m = 0; m < sizeof mappers / sizeof mappers[0]; m++)
+        test_strmapi_case(all, mappers[m]);
+
+    rec_calls = 0;
+    char *mapped = kit_strmapi("chant", map_record);
+    CHECK_INT(rec_calls, 5);
+    for (size_t i = 0; i < 5; i++) {
+        CHECK_INT(rec_index[i], i);
+        CHECK_INT(rec_char[i], "chant"[i]);
+    }
+    free(mapped);
+
+    rec_calls = 0;
+    mapped = kit_strmapi("", map_record);
+    CHECK_INT(rec_calls, 0);
+    if (mapped != NULL)
+        CHECK_INT(strcmp(mapped, ""), 0);
+    free(mapped);
+
+    mapped = kit_strmapi("chanterelle", map_upper);
+    if (mapped != NULL)
+        CHECK_INT(strcmp(mapped, "CHANTERELLE"), 0);
+    free(mapped);
+
+    mapped = kit_strmapi("aaaa", map_shift);
+    if (mapped != NULL)
+        CHECK_INT(strcmp(mapped, "abcd"), 0);
+    free(mapped);
+
+    CHECK_INT(kit_strmapi(NULL, map_upper) == NULL, 1);
+    CHECK_INT(kit_strmapi("abc", NULL) == NULL, 1);
+    CHECK_INT(kit_strmapi(NULL, NULL) == NULL, 1);
+
+    char *word = malloc(6);
+    if (word != NULL) {
+        memcpy(word, "chant", 6);
+        mapped = kit_strmapi(word, map_index);
+        if (mapped != NULL)
+            CHECK_INT(strcmp(mapped, "01234"), 0);
+        free(mapped);
+        CHECK_INT(strcmp(word, "chant"), 0);
+    }
+    free(word);
 
     return TEST_RESULT();
 }
