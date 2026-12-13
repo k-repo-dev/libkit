@@ -182,10 +182,11 @@ int main(void)
     free(hs);
     free(hd);
 
-    // kit_memmove
-    for (size_t src_off = 0; src_off < 8; src_off++)
-        for (size_t dst_off = 0; dst_off < 8; dst_off++)
-            for (size_t n = 0; n <= BUF_SIZE - 16; n++)
+    // kit_memmove: offsets 0-23, so src and dest are also 8 or 16 bytes apart
+    // (same alignment), which is when the word loops run
+    for (size_t src_off = 0; src_off < 24; src_off++)
+        for (size_t dst_off = 0; dst_off < 24; dst_off++)
+            for (size_t n = 0; n <= BUF_SIZE - 24; n++)
                 test_memmove_case(src_off, dst_off, n);
 
     unsigned char right[] = "abcdef";
