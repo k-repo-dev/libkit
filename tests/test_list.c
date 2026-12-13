@@ -119,5 +119,32 @@ int main(void)
         CHECK_INT(single->next == NULL, 1);
     free_list(single);
 
+    // kit_lstsize
+    CHECK_INT(kit_lstsize(NULL), 0);
+
+    kit_list *sized = NULL;
+    kit_list *middle = NULL;
+    for (int i = 1; i <= 50; i++) {
+        kit_list *node = kit_lstnew(NULL);
+        if (node == NULL)
+            break;
+        kit_lstadd_front(&sized, node);
+        CHECK_INT(kit_lstsize(sized), i);
+        if (i == 48)
+            middle = node;
+    }
+    // counting doesn't change the list
+    kit_list *head = sized;
+    CHECK_INT(kit_lstsize(sized), 50);
+    CHECK_INT(sized == head, 1);
+    // counting from a middle node gives the rest of the list
+    if (middle != NULL)
+        CHECK_INT(kit_lstsize(middle), 48);
+    free_list(sized);
+
+    kit_list *one = kit_lstnew(word);
+    CHECK_INT(kit_lstsize(one), 1);
+    free_list(one);
+
     return TEST_RESULT();
 }
