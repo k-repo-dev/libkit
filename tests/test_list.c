@@ -146,5 +146,32 @@ int main(void)
     CHECK_INT(kit_lstsize(one), 1);
     free_list(one);
 
+    // kit_lstlast
+    CHECK_INT(kit_lstlast(NULL) == NULL, 1);
+
+    kit_list *tail = kit_lstnew(word);
+    // a single node is its own last node
+    CHECK_INT(kit_lstlast(tail) == tail, 1);
+
+    kit_list *grown = tail;
+    kit_list *inner = NULL;
+    for (int i = 0; i < 30 && tail != NULL; i++) {
+        kit_list *node = kit_lstnew(&values[i % 10]);
+        if (node == NULL)
+            break;
+        // adding at the front keeps the first node last
+        kit_lstadd_front(&grown, node);
+        CHECK_INT(kit_lstlast(grown) == tail, 1);
+        if (i == 15)
+            inner = node;
+    }
+    // from a middle node: same last node; the list is unchanged
+    if (inner != NULL)
+        CHECK_INT(kit_lstlast(inner) == tail, 1);
+    CHECK_INT(kit_lstsize(grown), 31);
+    if (tail != NULL)
+        CHECK_INT(tail->next == NULL, 1);
+    free_list(grown);
+
     return TEST_RESULT();
 }
