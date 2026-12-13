@@ -1,6 +1,7 @@
 #include "kit/string.h"
 #include "kit_test.h"
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -184,6 +185,31 @@ static void test_strdup_case(const char *s)
         CHECK_INT(strlen(s), len);
     }
     free(dup);
+}
+
+static void test_substr_case(const char *s, unsigned int start, size_t len)
+{
+    char expected[300];
+    size_t slen = strlen(s);
+    size_t n = 0;
+
+    if (start < slen)
+        n = slen - start < len ? slen - start : len;
+    if (n > 0)
+        memcpy(expected, s + start, n);
+    expected[n] = '\0';
+
+    char *actual = kit_substr(s, start, len);
+
+    if (actual == NULL || memcmp(actual, expected, n + 1) != 0) {
+        fprintf(stderr, "kit_substr mismatch: s=\"%s\" start=%u len=%zu\n", s,
+                start, len);
+        kit_test_failures++;
+    } else {
+        // write every byte: ASan flags a block shorter than n + 1
+        memset(actual, '#', n + 1);
+    }
+    free(actual);
 }
 
 int main(void)
@@ -419,6 +445,50 @@ int main(void)
         free(copy);
     }
     free(exact);
+
+    // kit_substr
+    const char *subs[] = {"", "a", "chanterelle", "two words", all};
+
+    for (size_t k = 0; k < sizeof subs / sizeof subs[0]; k++) {
+        size_t slen = strlen(subs[k]);
+        for (unsigned int start = 0; start <= slen + 2; start++) {
+            for (size_t len = 0; len <= slen + 2; len++)
+                test_substr_case(subs[k], start, len);
+            test_substr_case(subs[k], start, SIZE_MAX);
+        }
+        test_substr_case(subs[k], UINT_MAX, 5);
+        test_substr_case(subs[k], UINT_MAX, SIZE_MAX);
+    }
+
+    char *sub = kit_substr("chanterelle", 5, 3);
+    if (sub != NULL)
+        CHECK_INT(strcmp(sub, "ere"), 0);
+    free(sub);
+
+    sub = kit_substr("chanterelle", 5, 100);
+    if (sub != NULL)
+        CHECK_INT(strcmp(sub, "erelle"), 0);
+    free(sub);
+
+    sub = kit_substr("chanterelle", 20, 3);
+    if (sub != NULL)
+        CHECK_INT(strcmp(sub, ""), 0);
+    free(sub);
+
+    sub = kit_substr("chanterelle", 0, 0);
+    if (sub != NULL)
+        CHECK_INT(strcmp(sub, ""), 0);
+    free(sub);
+
+    char *src = malloc(12);
+    if (src != NULL) {
+        memcpy(src, "chanterelle", 12);
+        sub = kit_substr(src, 7, 4);
+        if (sub != NULL)
+            CHECK_INT(strcmp(sub, "elle"), 0);
+        free(sub);
+    }
+    free(src);
 
     return TEST_RESULT();
 }
