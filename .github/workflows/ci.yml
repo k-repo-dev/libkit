@@ -61,3 +61,24 @@ jobs:
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKIT_BUILD_TESTS=OFF
       - name: Run clang-tidy
         run: clang-tidy-18 -p build $(git ls-files 'src/*.c')
+  fuzz:
+    name: Fuzzing
+    runs-on: ubuntu-24.04
+    env:
+      CC: clang
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKIT_FUZZ=ON -DKIT_BUILD_TESTS=OFF
+      - name: Build
+        run: cmake --build build
+      - name: Fuzz kit_strlen
+        run: |
+          mkdir -p crashes
+          ./build/fuzz/fuzz_strlen -max_total_time=60 -artifact_prefix=crashes/
+      - name: Upload crashing input
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: crashes/
