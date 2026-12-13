@@ -39,9 +39,17 @@ typedef struct kit_pf_out {
     int failed;   // set once a write fails or the total would pass INT_MAX
 } kit_pf_out;
 
+// 1 if n more bytes keep the total within INT_MAX; else fail with EOVERFLOW
+int kit_pf_room(kit_pf_out *out, size_t n);
 // write all n bytes, or set out->failed (errno from write, or EOVERFLOW)
 void kit_pf_write(kit_pf_out *out, const char *s, size_t n);
-// parse the spec after a '%'; returns the position after it
+// write n copies of c
+void kit_pf_pad(kit_pf_out *out, char c, size_t n);
+// write s padded with spaces to the spec's width (on the right with -)
+void kit_pf_field(kit_pf_out *out, const kit_pf_spec *spec, const char *s,
+                  size_t len);
+// parse the spec after a '%'; returns the position after it, or NULL if the
+// width doesn't fit in an int
 const char *kit_pf_parse(const char *format, kit_pf_spec *spec);
 // print one conversion; text/len is the whole spec, printed as-is if unknown
 void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,

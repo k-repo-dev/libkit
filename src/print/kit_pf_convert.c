@@ -16,13 +16,13 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         break;
     case 'c':
         c = (unsigned char)va_arg(*ap, int);
-        kit_pf_write(out, (const char *)&c, 1);
+        kit_pf_field(out, spec, (const char *)&c, 1);
         break;
     case 's':
         s = va_arg(*ap, const char *);
         if (s == NULL)
             s = "(null)";
-        kit_pf_write(out, s, kit_strlen(s));
+        kit_pf_field(out, spec, s, kit_strlen(s));
         break;
     case 'd':
     case 'i':
@@ -48,7 +48,7 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
     case 'p':
         p = va_arg(*ap, const void *);
         if (p == NULL)
-            kit_pf_write(out, "(nil)", 5);
+            kit_pf_field(out, spec, "(nil)", 5);
         else
             kit_pf_number(out, spec, (uintptr_t)p, "0x", 16,
                           "0123456789abcdef");

@@ -1,5 +1,6 @@
 #include "kit/print.h"
 #include "kit_printf_internal.h"
+#include <errno.h>
 
 int kit_vdprintf(int fd, const char *restrict format, va_list ap)
 {
@@ -19,6 +20,11 @@ int kit_vdprintf(int fd, const char *restrict format, va_list ap)
             const char *start = format;
 
             format = kit_pf_parse(format + 1, &spec);
+            if (format == NULL) {
+                errno = EOVERFLOW;
+                out.failed = 1;
+                break;
+            }
             if (spec.conv != '\0')
                 kit_pf_convert(&out, &spec, &args, start,
                                (size_t)(format - start));

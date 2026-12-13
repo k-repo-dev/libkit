@@ -1,11 +1,39 @@
 #include "kit_printf_internal.h"
+#include <limits.h>
+
+// the KIT_PF_ bit for a flag character, or 0 if c isn't a flag
+static unsigned int flag_bit(char c)
+{
+    switch (c) {
+    case '-':
+        return KIT_PF_MINUS;
+    default:
+        return 0;
+    }
+}
 
 const char *kit_pf_parse(const char *format, kit_pf_spec *spec)
 {
+    long long width = 0;
+    unsigned int bit;
+
     spec->flags = 0;
-    spec->width = 0;
     spec->precision = -1;
     spec->length = KIT_PF_LEN_NONE;
+    // flags, in any order and repeated
+    while ((bit = flag_bit(*format)) != 0) {
+        spec->flags |= bit;
+        format++;
+    }
+    // width: keep reading digits, but stop growing once past INT_MAX
+    while (*format >= '0' && *format <= '9') {
+        if (width <= INT_MAX)
+            width = width * 10 + (*format - '0');
+        format++;
+    }
+    if (width > INT_MAX)
+        return NULL;
+    spec->width = (int)width;
     spec->conv = *format;
     if (*format != '\0')
         format++;
