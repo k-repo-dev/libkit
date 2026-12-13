@@ -108,16 +108,20 @@ static void check_kit(const char *expected, size_t expected_len,
     free(out);
 }
 
-// The combination generator: every format is "[%" flags width precision conv
-// "]", built from the tables below and compared with libc for every value of
-// the conversion's argument type. Later issues extend the tables: more flags in
-// a conversion's row, and new columns (precision, length, *) in run_generator.
+// The combination generator: every format is "%" flags width precision conv,
+// built from the tables below and compared with libc for every value of the
+// conversion's argument type. Later issues extend the tables: more flags in a
+// conversion's row, and new columns (length, *) in run_generator.
+//
+// It runs tens of thousands of cases, so each case must be cheap: libc's
+// output goes to memory with snprintf (the same formatting code as dprintf),
+// and kit's is appended to one temp file and read back with one pread. The
+// value lists are short (zero, small positive and negative, the extremes);
+// the sections in main() test the full value lists without flags.
 typedef enum { ARG_INT, ARG_UINT, ARG_STR, ARG_PTR } arg_kind;
 
-static const int gen_ints[] = {0,   1,   -1,    7,      -7,      42,
-                               -42, 'A', 12345, -12345, INT_MIN, INT_MAX};
-static const unsigned int gen_uints[] = {0,   1,    7,          42,
-                                         255, 4096, 0xdeadbeef, UINT_MAX};
+static const int gen_ints[] = {0, 7, -42, 'A', INT_MIN, INT_MAX};
+static const unsigned int gen_uints[] = {0, 7, 255, 0xdeadbeef, UINT_MAX};
 static const char *const gen_strs[] = {"", "a", "chant", "chanterelle",
                                        "\xff high"};
 static char gen_array[4];
@@ -130,9 +134,10 @@ static const struct gen_conv {
     const char *flags;
     int precision; // 1 if a precision applies (compared with libc)
 } gen_convs[] = {
-    {'c', ARG_INT, "-", 0},  {'s', ARG_STR, "-", 1},  {'p', ARG_PTR, "-", 0},
-    {'d', ARG_INT, "-", 1},  {'i', ARG_INT, "-", 1},  {'u', ARG_UINT, "-", 1},
-    {'x', ARG_UINT, "-", 1}, {'X', ARG_UINT, "-", 1},
+    {'c', ARG_INT, "-", 0},   {'s', ARG_STR, "-", 1},
+    {'p', ARG_PTR, "-", 0},   {'d', ARG_INT, "-0", 1},
+    {'i', ARG_INT, "-0", 1},  {'u', ARG_UINT, "-0", 1},
+    {'x', ARG_UINT, "-0", 1}, {'X', ARG_UINT, "-0", 1},
 };
 
 static const char *const gen_widths[] = {"",  "0",  "1",  "2",  "3",    "5",
@@ -143,9 +148,12 @@ static const char *const gen_precisions[] = {"",   ".",  ".0", ".1",  ".2",
                                              ".3", ".5", ".8", ".11", ".20"};
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+#define GEN_BUF (1 << 15)
 
-static FILE *gen_lib;
 static FILE *gen_kit;
+static off_t gen_offset;
+static char gen_expected[GEN_BUF];
+static char gen_actual[GEN_BUF];
 
 static size_t gen_values(arg_kind kind)
 {
@@ -161,41 +169,45 @@ static size_t gen_values(arg_kind kind)
     }
 }
 
-// empty a reused temp file before the next case
-static void gen_reset(FILE *f)
-{
-    if (ftruncate(fileno(f), 0) != 0 || lseek(fileno(f), 0, SEEK_SET) != 0)
-        kit_test_failures++;
-}
-
 static void gen_case(const char *fmt, arg_kind kind, size_t v)
 {
-    int lfd = fileno(gen_lib);
     int kfd = fileno(gen_kit);
     int lret;
     int kret;
+    off_t end;
+    ssize_t got = -1;
 
-    gen_reset(gen_lib);
-    gen_reset(gen_kit);
     switch (kind) {
     case ARG_INT:
-        lret = dprintf(lfd, fmt, gen_ints[v]);
+        lret = snprintf(gen_expected, GEN_BUF, fmt, gen_ints[v]);
         kret = kit_dprintf(kfd, fmt, gen_ints[v]);
         break;
     case ARG_UINT:
-        lret = dprintf(lfd, fmt, gen_uints[v]);
+        lret = snprintf(gen_expected, GEN_BUF, fmt, gen_uints[v]);
         kret = kit_dprintf(kfd, fmt, gen_uints[v]);
         break;
     case ARG_STR:
-        lret = dprintf(lfd, fmt, gen_strs[v]);
+        lret = snprintf(gen_expected, GEN_BUF, fmt, gen_strs[v]);
         kret = kit_dprintf(kfd, fmt, gen_strs[v]);
         break;
     default:
-        lret = dprintf(lfd, fmt, gen_ptrs[v]);
+        lret = snprintf(gen_expected, GEN_BUF, fmt, gen_ptrs[v]);
         kret = kit_dprintf(kfd, fmt, gen_ptrs[v]);
         break;
     }
-    compare_output(gen_lib, gen_kit, lret, kret, fmt);
+    // what kit appended since the last case
+    end = lseek(kfd, 0, SEEK_CUR);
+    if (end >= gen_offset && end - gen_offset <= GEN_BUF)
+        got = pread(kfd, gen_actual, (size_t)(end - gen_offset), gen_offset);
+    if (lret < 0 || lret >= GEN_BUF || kret != lret || got != lret ||
+        memcmp(gen_actual, gen_expected, (size_t)lret) != 0) {
+        fprintf(stderr,
+                "kit_printf mismatch: fmt=\"%s\": libc returned %d, kit "
+                "returned %d (%zd bytes)\n",
+                fmt, lret, kret, got);
+        kit_test_failures++;
+    }
+    gen_offset = end;
 }
 
 static void run_generator(void)
@@ -203,39 +215,35 @@ static void run_generator(void)
     char flags[8];
     char fmt[64];
 
-    gen_lib = tmpfile();
     gen_kit = tmpfile();
-    if (gen_lib == NULL || gen_kit == NULL) {
+    if (gen_kit == NULL) {
         fprintf(stderr, "generator: tmpfile failed\n");
         kit_test_failures++;
-    } else {
-        for (size_t c = 0; c < COUNT(gen_convs); c++) {
-            const struct gen_conv *conv = &gen_convs[c];
-            size_t nflags = strlen(conv->flags);
+        return;
+    }
+    for (size_t c = 0; c < COUNT(gen_convs); c++) {
+        const struct gen_conv *conv = &gen_convs[c];
+        size_t nflags = strlen(conv->flags);
 
-            // every subset of the conversion's flags
-            for (unsigned int mask = 0; mask < (1u << nflags); mask++) {
-                size_t f = 0;
-                for (size_t b = 0; b < nflags; b++)
-                    if (mask & (1u << b))
-                        flags[f++] = conv->flags[b];
-                flags[f] = '\0';
-                for (size_t w = 0; w < COUNT(gen_widths); w++) {
-                    size_t nprec = conv->precision ? COUNT(gen_precisions) : 1;
-                    for (size_t p = 0; p < nprec; p++) {
-                        snprintf(fmt, sizeof fmt, "[%%%s%s%s%c]", flags,
-                                 gen_widths[w], gen_precisions[p], conv->conv);
-                        for (size_t v = 0; v < gen_values(conv->kind); v++)
-                            gen_case(fmt, conv->kind, v);
-                    }
+        // every subset of the conversion's flags
+        for (unsigned int mask = 0; mask < (1u << nflags); mask++) {
+            size_t f = 0;
+            for (size_t b = 0; b < nflags; b++)
+                if (mask & (1u << b))
+                    flags[f++] = conv->flags[b];
+            flags[f] = '\0';
+            for (size_t w = 0; w < COUNT(gen_widths); w++) {
+                size_t nprec = conv->precision ? COUNT(gen_precisions) : 1;
+                for (size_t p = 0; p < nprec; p++) {
+                    snprintf(fmt, sizeof fmt, "%%%s%s%s%c", flags,
+                             gen_widths[w], gen_precisions[p], conv->conv);
+                    for (size_t v = 0; v < gen_values(conv->kind); v++)
+                        gen_case(fmt, conv->kind, v);
                 }
             }
         }
     }
-    if (gen_lib != NULL)
-        fclose(gen_lib);
-    if (gen_kit != NULL)
-        fclose(gen_kit);
+    fclose(gen_kit);
 }
 
 int main(void)
@@ -454,6 +462,26 @@ int main(void)
         CHECK_INT(errno, EOVERFLOW);
         fclose(prec);
     }
+
+    // the 0 flag
+    check_kit("00042", 5, 5, "%05d", 42);
+    check_kit("-0042", 5, 5, "%05d", -42);
+    check_kit("42   ", 5, 5, "%-05d", 42);
+    check_kit("  042", 5, 5, "%05.3d", 42);
+    check_kit("000ff", 5, 5, "%05x", 255u);
+    check_kit("7", 1, 1, "%00d", 7);
+    // decided: 0 is ignored for c s p % (glibc zero-pads %p)
+    check_kit("    a", 5, 5, "%05c", 'a');
+    check_kit("   ab", 5, 5, "%05s", "ab");
+    check_kit(" 0x12", 5, 5, "%05p", (void *)0x12);
+    check_kit("(nil)", 5, 5, "%03p", (void *)NULL);
+    check_kit("%", 1, 1, "%05%");
+    // zero padding past one write's buffer still goes after the sign
+    CHECK_PRINTF("%01000d", -42);
+    // (a variable: compilers warn that libc ignores 0 with -, which is the
+    // point)
+    const char *minus_zero = "%-01000d";
+    CHECK_PRINTF(minus_zero, -42);
 
     // write errors return -1
     errno = 0;
