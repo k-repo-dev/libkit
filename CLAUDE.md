@@ -13,7 +13,7 @@ change small, easy to review, and in the style already here.
     # formatting (pre-commit hook + CI)
     clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h')
 
-- `-Wall -Wextra -Werror` is on for the library and the tests, so any warning breaks the build.
+- `-Wall -Wextra -Wpedantic -Werror` is on for the library and the tests, so any warning breaks the build.
 - CI builds with GCC and Clang on Linux, Clang on macOS, a sanitizer build and a
   shared-library build. Code must stay portable: no glibc-only or GNU extensions.
 - Enable the hook: `git config core.hooksPath .githooks`.
