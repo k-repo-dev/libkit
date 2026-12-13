@@ -17,6 +17,7 @@ int kit_strncmp(const char *s1, const char *s2, size_t n);
 char *kit_strnstr(const char *big, const char *little, size_t len);
 int kit_atoi(const char *nptr);
 char *kit_strdup(const char *s);
+char *kit_substr(char const *s, unsigned int start, size_t len);
 
 #ifdef __cplusplus
 }
