@@ -9,6 +9,7 @@ target_sources(kit PRIVATE
     ascii/kit_tolower.c
 
     #list
+    list/kit_lstnew.c
 
     #memory
     memory/kit_memset.c
