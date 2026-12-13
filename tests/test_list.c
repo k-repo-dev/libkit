@@ -28,6 +28,23 @@ static void free_list(kit_list *lst)
     }
 }
 
+// del callbacks that record what they were given
+static int del_calls;
+static void *del_last;
+
+static void del_free(void *content)
+{
+    del_calls++;
+    del_last = content;
+    free(content);
+}
+
+static void del_count(void *content)
+{
+    del_calls++;
+    del_last = content;
+}
+
 int main(void)
 {
     // kit_lstnew
@@ -219,6 +236,57 @@ int main(void)
     CHECK_INT(kit_lstsize(first), 5);
     CHECK_INT(kit_lstlast(first) == chain_tail, 1);
     free_list(first);
+
+    // kit_lstdelone (the sanitizer build's leak check catches an unfreed
+    // node or content, ASan a double free)
+    char *owned = malloc(12);
+    if (owned != NULL)
+        memcpy(owned, "chanterelle", 12);
+    kit_list *doomed = kit_lstnew(owned);
+    if (doomed != NULL) {
+        del_calls = 0;
+        kit_lstdelone(doomed, del_free);
+        CHECK_INT(del_calls, 1);
+        CHECK_INT(del_last == owned, 1);
+    } else {
+        free(owned);
+    }
+
+    // only that node goes: the next node stays usable
+    kit_list *pair = NULL;
+    kit_lstadd_back(&pair, kit_lstnew(&values[0]));
+    kit_list *survivor = kit_lstnew(&values[1]);
+    kit_lstadd_back(&pair, survivor);
+    if (pair != NULL && survivor != NULL && pair != survivor) {
+        del_calls = 0;
+        kit_lstdelone(pair, del_count);
+        CHECK_INT(del_calls, 1);
+        CHECK_INT(del_last == &values[0], 1);
+        CHECK_INT(*(int *)survivor->content, 1);
+        CHECK_INT(survivor->next == NULL, 1);
+        free(survivor);
+    } else {
+        free_list(pair);
+    }
+
+    // NULL content is still handed to del
+    kit_list *blank = kit_lstnew(NULL);
+    del_calls = 0;
+    del_last = &values[0];
+    kit_lstdelone(blank, del_count);
+    CHECK_INT(del_calls, 1);
+    CHECK_INT(del_last == NULL, 1);
+
+    // NULL lst or NULL del: nothing is called or freed
+    del_calls = 0;
+    kit_lstdelone(NULL, del_count);
+    CHECK_INT(del_calls, 0);
+    kit_list *kept = kit_lstnew(&values[2]);
+    kit_lstdelone(kept, NULL);
+    if (kept != NULL)
+        CHECK_INT(*(int *)kept->content, 2);
+    free(kept);
+    kit_lstdelone(NULL, NULL);
 
     return TEST_RESULT();
 }
