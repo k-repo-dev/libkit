@@ -9,6 +9,7 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
     const char *s;
     const void *p;
     long long n;
+    kit_pf_spec no_precision;
 
     switch (spec->conv) {
     case '%':
@@ -16,13 +17,19 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         break;
     case 'c':
         c = (unsigned char)va_arg(*ap, int);
-        kit_pf_field(out, spec, (const char *)&c, 1);
+        kit_pf_field(out, spec, (const char *)&c, 1, 0, 0);
         break;
     case 's':
         s = va_arg(*ap, const char *);
+        // like glibc: NULL prints "(null)", or nothing if the precision cuts it
         if (s == NULL)
-            s = "(null)";
-        kit_pf_field(out, spec, s, kit_strlen(s));
+            s = spec->precision >= 0 && spec->precision < 6 ? "" : "(null)";
+        // a precision limits the bytes read, so s needs no '\0' within it
+        kit_pf_field(out, spec, s,
+                     spec->precision >= 0
+                         ? kit_strnlen(s, (size_t)spec->precision)
+                         : kit_strlen(s),
+                     0, 0);
         break;
     case 'd':
     case 'i':
@@ -48,10 +55,14 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
     case 'p':
         p = va_arg(*ap, const void *);
         if (p == NULL)
-            kit_pf_field(out, spec, "(nil)", 5);
-        else
-            kit_pf_number(out, spec, (uintptr_t)p, "0x", 16,
+            kit_pf_field(out, spec, "(nil)", 5, 0, 0);
+        else {
+            // decided: precision is ignored for %p
+            no_precision = *spec;
+            no_precision.precision = -1;
+            kit_pf_number(out, &no_precision, (uintptr_t)p, "0x", 16,
                           "0123456789abcdef");
+        }
         break;
     default:
         kit_pf_write(out, text, len);

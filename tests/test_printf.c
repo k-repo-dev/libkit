@@ -108,9 +108,9 @@ static void check_kit(const char *expected, size_t expected_len,
     free(out);
 }
 
-// The combination generator: every format is "[%" flags width conv "]",
-// built from the tables below and compared with libc for every value of the
-// conversion's argument type. Later issues extend the tables: more flags in
+// The combination generator: every format is "[%" flags width precision conv
+// "]", built from the tables below and compared with libc for every value of
+// the conversion's argument type. Later issues extend the tables: more flags in
 // a conversion's row, and new columns (precision, length, *) in run_generator.
 typedef enum { ARG_INT, ARG_UINT, ARG_STR, ARG_PTR } arg_kind;
 
@@ -128,14 +128,19 @@ static const struct gen_conv {
     char conv;
     arg_kind kind;
     const char *flags;
+    int precision; // 1 if a precision applies (compared with libc)
 } gen_convs[] = {
-    {'c', ARG_INT, "-"},  {'s', ARG_STR, "-"},  {'p', ARG_PTR, "-"},
-    {'d', ARG_INT, "-"},  {'i', ARG_INT, "-"},  {'u', ARG_UINT, "-"},
-    {'x', ARG_UINT, "-"}, {'X', ARG_UINT, "-"},
+    {'c', ARG_INT, "-", 0},  {'s', ARG_STR, "-", 1},  {'p', ARG_PTR, "-", 0},
+    {'d', ARG_INT, "-", 1},  {'i', ARG_INT, "-", 1},  {'u', ARG_UINT, "-", 1},
+    {'x', ARG_UINT, "-", 1}, {'X', ARG_UINT, "-", 1},
 };
 
 static const char *const gen_widths[] = {"",  "0",  "1",  "2",  "3",    "5",
                                          "8", "11", "14", "20", "10000"};
+
+// none, a bare ".", and digit counts below, equal to and above the values'
+static const char *const gen_precisions[] = {"",   ".",  ".0", ".1",  ".2",
+                                             ".3", ".5", ".8", ".11", ".20"};
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 
@@ -216,10 +221,13 @@ static void run_generator(void)
                         flags[f++] = conv->flags[b];
                 flags[f] = '\0';
                 for (size_t w = 0; w < COUNT(gen_widths); w++) {
-                    snprintf(fmt, sizeof fmt, "[%%%s%s%c]", flags,
-                             gen_widths[w], conv->conv);
-                    for (size_t v = 0; v < gen_values(conv->kind); v++)
-                        gen_case(fmt, conv->kind, v);
+                    size_t nprec = conv->precision ? COUNT(gen_precisions) : 1;
+                    for (size_t p = 0; p < nprec; p++) {
+                        snprintf(fmt, sizeof fmt, "[%%%s%s%s%c]", flags,
+                                 gen_widths[w], gen_precisions[p], conv->conv);
+                        for (size_t v = 0; v < gen_values(conv->kind); v++)
+                            gen_case(fmt, conv->kind, v);
+                    }
                 }
             }
         }
@@ -400,6 +408,51 @@ int main(void)
         CHECK_INT(kit_dprintf(fileno(big), "x%2147483647d", 1), -1);
         CHECK_INT(errno, EOVERFLOW);
         fclose(big);
+    }
+
+    // precision
+    check_kit("007", 3, 3, "%.3d", 7);
+    check_kit("ch", 2, 2, "%.2s", "chanterelle");
+    check_kit("", 0, 0, "%.0d", 0);
+    check_kit("[     ]", 7, 7, "[%5.0d]", 0);
+    check_kit("-0042", 5, 5, "%.4d", -42);
+    check_kit("000ff", 5, 5, "%.5x", 255u);
+    // decided: NULL with a precision follows glibc, "(null)" only from 6 on
+    check_kit("(null)", 6, 6, "%.6s", (char *)NULL);
+    check_kit("(null)", 6, 6, "%.10s", (char *)NULL);
+    check_kit("", 0, 0, "%.5s", (char *)NULL);
+    check_kit("[   ]", 5, 5, "[%3.0s]", (char *)NULL);
+    // decided: precision is ignored for %c, %p and %%
+    check_kit("a", 1, 1, "%.3c", 'a');
+    check_kit("0x1234", 6, 6, "%.10p", (void *)0x1234);
+    check_kit("(nil)", 5, 5, "%.10p", (void *)NULL);
+    check_kit("%", 1, 1, "%.3%");
+
+    // exact-size heap buffer without '\0': ASan proves nothing past the
+    // precision is read
+    char *abcd = malloc(4);
+    if (abcd != NULL) {
+        memcpy(abcd, "abcd", 4);
+        CHECK_PRINTF("%.4s", abcd);
+        CHECK_PRINTF("[%-6.3s]", abcd);
+        CHECK_PRINTF("%.0s", abcd);
+    }
+    free(abcd);
+
+    // a precision past INT_MAX, or zeros that would pass INT_MAX in total
+    FILE *prec = tmpfile();
+    if (prec != NULL) {
+        errno = 0;
+        CHECK_INT(kit_dprintf(fileno(prec), "%.2147483648d", 1), -1);
+        CHECK_INT(errno, EOVERFLOW);
+        errno = 0;
+        CHECK_INT(kit_dprintf(fileno(prec), "%.99999999999999999999s", "a"),
+                  -1);
+        CHECK_INT(errno, EOVERFLOW);
+        errno = 0;
+        CHECK_INT(kit_dprintf(fileno(prec), "x%.2147483647d", 1), -1);
+        CHECK_INT(errno, EOVERFLOW);
+        fclose(prec);
     }
 
     // write errors return -1

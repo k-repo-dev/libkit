@@ -34,6 +34,20 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec)
     if (width > INT_MAX)
         return NULL;
     spec->width = (int)width;
+    // precision: a '.' and optional digits (a bare '.' means 0)
+    if (*format == '.') {
+        long long precision = 0;
+
+        format++;
+        while (*format >= '0' && *format <= '9') {
+            if (precision <= INT_MAX)
+                precision = precision * 10 + (*format - '0');
+            format++;
+        }
+        if (precision > INT_MAX)
+            return NULL;
+        spec->precision = (int)precision;
+    }
     spec->conv = *format;
     if (*format != '\0')
         format++;
