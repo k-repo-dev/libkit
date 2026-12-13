@@ -14,6 +14,7 @@ target_sources(kit PRIVATE
     list/kit_lstsize.c
     list/kit_lstlast.c
     list/kit_lstadd_back.c
+    list/kit_lstdelone.c
 
     #memory
     memory/kit_memset.c
