@@ -45,6 +45,8 @@ change small, easy to review, and in the style already here.
   `restrict` where libc uses it) or the prototype given in the issue.
 - The list node type is `kit_list` (`typedef struct kit_list {...} kit_list;` in
   `kit/list.h`). Where an issue says `t_list`/`s_list`, use `kit_list`.
+- Headers must stay includable from C++ (that's what the `extern "C"` block is for), so
+  no C++ keywords as parameter names: where an issue names a parameter `new`, use `node`.
 - Header guards are `KIT_<MODULE>_H`. Include `<stddef.h>` when a header uses `size_t`.
 - Read bytes through `unsigned char *`. Convert `int c` with `(unsigned char)c` (memory)
   or `(char)c` (strings). Cast away `const` only on a return value, as libc does.
