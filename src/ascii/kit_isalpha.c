@@ -1,6 +1,7 @@
 #include "kit/ascii.h"
+#include "kit_ctype_table.h"
 
 int kit_isalpha(int c)
 {
-    return ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'));
+    return kit_ctype_table[c + 1] & (KIT_CT_UPPER | KIT_CT_LOWER);
 }
