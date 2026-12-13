@@ -21,10 +21,18 @@ change small, easy to review, and in the style already here.
 ## Workflow: one issue at a time, lowest number first
 1. Next issue: `gh issue list --state open --json number,title --jq 'sort_by(.number)[]'`.
    Take the lowest number. Don't skip ahead, batch issues, or start a second one unasked.
-2. Branch from an up-to-date `main`: `feature/kit_<name>` (bug fixes: `fix/kit_<name>`).
+2. Branch from an up-to-date `main`, with a prefix for the kind of issue:
+   - `feature/kit_<name>`: a new function
+   - `fix/kit_<name>`: a bug fix
+   - `ci/<topic>`: build, test setup, CI or tooling
+   - `docs/<topic>`: documentation
+   - `perf/<topic>` or `perf/kit_<name>`: a performance change that must not change behaviour
 3. Two commits, each subject prefixed with the branch name:
    - `feature/kit_<name>: Add function kit_<name>().`
    - `feature/kit_<name>: Add tests for the function.`
+
+   Commits are always prefixed with the branch name. For non-function issues, the issue
+   gives the branch name and the commit subjects; follow them exactly.
 4. Before each commit: build, test, run the sanitizer build, check clang-format.
 5. Open a PR into `main` whose body starts `Close #<n>.` followed by one line on what was added.
    Then stop for review. Never merge, and never push to `main`.
