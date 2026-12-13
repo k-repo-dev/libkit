@@ -1,6 +1,7 @@
 #include "kit/ascii.h"
+#include "kit_ctype_table.h"
 
 int kit_isprint(int c)
 {
-    return (c >= 32 && c <= 126);
+    return kit_ctype_table[c + 1] & KIT_CT_PRINT;
 }

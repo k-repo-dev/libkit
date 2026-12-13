@@ -7,6 +7,7 @@ target_sources(kit PRIVATE
     ascii/kit_isprint.c
     ascii/kit_toupper.c
     ascii/kit_tolower.c
+    ascii/kit_ctype_table.c
 
     #list
     list/kit_lstnew.c

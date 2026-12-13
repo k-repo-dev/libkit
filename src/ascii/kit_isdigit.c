@@ -1,6 +1,7 @@
 #include "kit/ascii.h"
+#include "kit_ctype_table.h"
 
 int kit_isdigit(int c)
 {
-    return (c >= '0' && c <= '9');
+    return kit_ctype_table[c + 1] & KIT_CT_DIGIT;
 }
