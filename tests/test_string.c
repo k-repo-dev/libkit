@@ -261,6 +261,42 @@ static void test_strtrim_case(const char *s1, const char *set)
     free(actual);
 }
 
+static void free_split(char **words)
+{
+    for (size_t i = 0; words != NULL && words[i] != NULL; i++) {
+        // write every byte: ASan flags a word shorter than its length + 1
+        memset(words[i], '#', strlen(words[i]) + 1);
+        free(words[i]);
+    }
+    free(words);
+}
+
+static void test_split_case(const char *s, char c)
+{
+    // strtok also skips empty fields, so it gives the expected words
+    char copy[300];
+    char delim[2] = {c, '\0'};
+    char *expected[300];
+    size_t n = 0;
+
+    strcpy(copy, s);
+    for (char *t = strtok(copy, delim); t != NULL; t = strtok(NULL, delim))
+        expected[n++] = t;
+
+    char **actual = kit_split(s, c);
+    int ok = (actual != NULL);
+
+    for (size_t i = 0; ok && i < n; i++)
+        ok = actual[i] != NULL && strcmp(actual[i], expected[i]) == 0;
+    if (ok && actual[n] != NULL)
+        ok = 0;
+    if (!ok) {
+        fprintf(stderr, "kit_split mismatch: s=\"%s\" c=%d\n", s, c);
+        kit_test_failures++;
+    }
+    free_split(actual);
+}
+
 int main(void)
 {
     // kit_strlen
@@ -634,6 +670,66 @@ int main(void)
         free(trimmed);
     }
     free(padded);
+
+    // kit_split
+    const char *splits[] = {
+        "",
+        ",",
+        ",,,",
+        "a",
+        "a,b",
+        ",,a,,b,",
+        "chanterelle",
+        "one two  three ",
+        "\xff,\x80,,\xff",
+        all,
+    };
+    const char delims[] = {',', ' ', 'a', 'e', '\0', '\xff', '\x01'};
+
+    for (size_t i = 0; i < sizeof splits / sizeof splits[0]; i++)
+        for (size_t j = 0; j < sizeof delims; j++)
+            test_split_case(splits[i], delims[j]);
+
+    char **words = kit_split(",,a,,b,", ',');
+    if (words != NULL) {
+        CHECK_INT(strcmp(words[0], "a"), 0);
+        CHECK_INT(strcmp(words[1], "b"), 0);
+        CHECK_INT(words[2] == NULL, 1);
+    }
+    free_split(words);
+
+    words = kit_split(",,,", ',');
+    if (words != NULL)
+        CHECK_INT(words[0] == NULL, 1);
+    free_split(words);
+
+    words = kit_split("", ',');
+    if (words != NULL)
+        CHECK_INT(words[0] == NULL, 1);
+    free_split(words);
+
+    words = kit_split("no delimiter", '\0');
+    if (words != NULL) {
+        CHECK_INT(strcmp(words[0], "no delimiter"), 0);
+        CHECK_INT(words[1] == NULL, 1);
+    }
+    free_split(words);
+
+    CHECK_INT(kit_split(NULL, ',') == NULL, 1);
+
+    char *line = malloc(12);
+    if (line != NULL) {
+        memcpy(line, "chanterelle", 12);
+        words = kit_split(line, 'e');
+        if (words != NULL) {
+            CHECK_INT(strcmp(words[0], "chant"), 0);
+            CHECK_INT(strcmp(words[1], "r"), 0);
+            CHECK_INT(strcmp(words[2], "ll"), 0);
+            CHECK_INT(words[3] == NULL, 1);
+        }
+        free_split(words);
+    }
+    free(line);
 
     return TEST_RESULT();
 }
