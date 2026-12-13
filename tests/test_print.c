@@ -3,6 +3,7 @@
 #include "kit/print.h"
 #include "kit_test.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -38,6 +39,36 @@ static void test_putchar_fd_case(char c)
     }
 }
 
+#define OUT_SIZE 4200
+
+static void test_putstr_fd_case(const char *s)
+{
+    int fds[2];
+    static char buf[OUT_SIZE];
+    size_t len = strlen(s);
+    // exact-size copy: ASan flags any read past the '\0'
+    char *copy = malloc(len + 1);
+
+    if (copy == NULL || pipe(fds) != 0) {
+        fprintf(stderr, "setup failed\n");
+        kit_test_failures++;
+        free(copy);
+        return;
+    }
+    memcpy(copy, s, len + 1);
+    kit_putstr_fd(copy, fds[1]);
+    close(fds[1]);
+    size_t n = read_all(fds[0], buf, sizeof buf);
+    close(fds[0]);
+    free(copy);
+
+    if (n != len || memcmp(buf, s, len) != 0) {
+        fprintf(stderr, "kit_putstr_fd mismatch: len=%zu: got %zu bytes\n", len,
+                n);
+        kit_test_failures++;
+    }
+}
+
 int main(void)
 {
     // kit_putchar_fd
@@ -59,6 +90,46 @@ int main(void)
 
     // an invalid fd: write fails, nothing crashes
     kit_putchar_fd('x', -1);
+
+    // kit_putstr_fd
+    char all[256];
+    for (int i = 1; i <= 255; i++)
+        all[i - 1] = (char)i;
+    all[255] = '\0';
+
+    static char longest[4001];
+    for (size_t i = 0; i < 4000; i++)
+        longest[i] = (char)('a' + i % 26);
+    longest[4000] = '\0';
+
+    const char *strs[] = {
+        "",  "a",     "chanterelle", "line\nbreak\ttab", "\xff\xfe high",
+        all, longest,
+    };
+    for (size_t i = 0; i < sizeof strs / sizeof strs[0]; i++)
+        test_putstr_fd_case(strs[i]);
+
+    // stops at the first '\0'
+    char embedded[] = "ab\0cd";
+    if (pipe(fds) == 0) {
+        kit_putstr_fd(embedded, fds[1]);
+        close(fds[1]);
+        size_t n = read_all(fds[0], buf, sizeof buf);
+        close(fds[0]);
+        CHECK_INT(n, 2);
+        CHECK_INT(memcmp(buf, "ab", 2), 0);
+    }
+
+    // NULL s: writes nothing, nothing crashes
+    if (pipe(fds) == 0) {
+        kit_putstr_fd(NULL, fds[1]);
+        close(fds[1]);
+        CHECK_INT(read_all(fds[0], buf, sizeof buf), 0);
+        close(fds[0]);
+    }
+
+    char word[] = "chant";
+    kit_putstr_fd(word, -1);
 
     return TEST_RESULT();
 }
