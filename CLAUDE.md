@@ -36,13 +36,15 @@ change small, easy to review, and in the style already here.
 - Add the file to `src/CMakeLists.txt` under its `#<module>` comment.
 - Add tests to `tests/test_<module>.c`. A new module gets a new test file plus
   `kit_add_test(test_<module>)` in `tests/CMakeLists.txt`.
-- Modules: ascii, memory, string, list, print (`list.h` and `print.h` are still empty).
+- Modules: ascii, memory, string, list, print.
   Don't create a new module unasked: number/string conversions (atoi, itoa) go in string,
   allocation (calloc) in memory. Ask if a function fits none of them.
 
 ## C conventions
 - Public names start with `kit_`. Signatures match libc/man 3 exactly (`size_t` lengths,
   `restrict` where libc uses it) or the prototype given in the issue.
+- The list node type is `kit_list` (`typedef struct kit_list {...} kit_list;` in
+  `kit/list.h`). Where an issue says `t_list`/`s_list`, use `kit_list`.
 - Header guards are `KIT_<MODULE>_H`. Include `<stddef.h>` when a header uses `size_t`.
 - Read bytes through `unsigned char *`. Convert `int c` with `(unsigned char)c` (memory)
   or `(char)c` (strings). Cast away `const` only on a return value, as libc does.
@@ -55,6 +57,9 @@ change small, easy to review, and in the style already here.
   - Functions with no libc original (substr, strjoin, strtrim, split, strmapi, striteri,
     put*_fd, lst*) check pointer inputs: return `NULL`, or return early from `void`
     functions. Test that case.
+  - Exception: a node's `content` (`void *`) is opaque user data the list only stores
+    or hands to a callback, so `NULL` content is valid (e.g. `kit_lstnew(NULL)` creates
+    a node).
 - `src/` may call only the external functions the issue lists (e.g. malloc, free, write).
   Reusing other `kit_` functions is fine (e.g. `kit_strlen`).
 - Declare the loop variable in the `for` (`for (size_t i = 0; ...)`). No braces around a
