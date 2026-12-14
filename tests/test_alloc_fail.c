@@ -12,10 +12,6 @@
 #include <string.h>
 #include <unistd.h>
 
-// This test links kit_alloc_fail, a copy of libkit built with
-// malloc=kit_test_malloc (see tests/CMakeLists.txt), so every libkit
-// allocation comes here. After fail_nth(n), the nth call returns NULL;
-// fail_nth(0) never fails. This file itself uses the real malloc.
 static size_t malloc_calls;
 static size_t fail_at;
 
@@ -41,7 +37,6 @@ static char map_upper(unsigned int i, char c)
     return (c >= 'a' && c <= 'z') ? (char)(c - 32) : c;
 }
 
-// f and del for kit_lstmap: f copies the content with the real malloc
 static int del_calls;
 
 static void *map_copy(void *content)
@@ -59,8 +54,6 @@ static void del_free(void *content)
     free(content);
 }
 
-// write data to an unlinked temp file and return an fd reading it from the
-// start, or -1
 static int gnl_file(const char *data, size_t len)
 {
     char path[] = "/tmp/kit_test_alloc_XXXXXX";
@@ -79,8 +72,6 @@ static int gnl_file(const char *data, size_t len)
     return rd;
 }
 
-// read fd to EOF or to the first NULL; returns the lines read before it, and
-// whether the first one was first
 static size_t gnl_read_all(int fd, const char *first, int *first_ok)
 {
     size_t lines = 0;
@@ -118,8 +109,6 @@ static void test_gnl_failures(const char *data, size_t len)
         CHECK_INT(malloc_calls, n);
         CHECK_INT(got <= lines, 1);
         close(fd);
-        // the failure dropped the fd's state: a new file on the same fd
-        // number starts with its own first line
         fail_nth(0);
         fd = gnl_file(data, len);
         CHECK_INT(gnl_read_all(fd, "one\n", &first_ok), (long long)lines);
@@ -128,17 +117,14 @@ static void test_gnl_failures(const char *data, size_t len)
     }
 }
 
-// one fd read with kit_get_next_line, checked against the file's data
 typedef struct gnl_reader {
     int fd;
     const char *data;
     size_t len;
-    size_t off; // bytes matched so far
+    size_t off;
     int done;
 } gnl_reader;
 
-// read r's next line and check it; returns 0 on NULL with errno = ENOMEM,
-// else 1 (marking r done at EOF)
 static int gnl_step(gnl_reader *r)
 {
     char *line;
@@ -163,9 +149,6 @@ static int gnl_step(gnl_reader *r)
     return 1;
 }
 
-// two files read in turn while the nth malloc fails: that call gives NULL
-// with ENOMEM, and the other fd's saved bytes survive, so it still reads
-// to EOF with every line right; returns the mallocs used with no failure
 static size_t gnl_interleaved(size_t n, const char *a, const char *b,
                               size_t len)
 {
@@ -193,7 +176,7 @@ static size_t gnl_interleaved(size_t n, const char *a, const char *b,
 
 int main(void)
 {
-    // kit_calloc and kit_strdup: NULL and errno = ENOMEM
+    // kit_calloc and kit_strdup
     fail_nth(1);
     errno = 0;
     CHECK_INT(kit_calloc(4, 4) == NULL, 1);
@@ -204,7 +187,6 @@ int main(void)
     CHECK_INT(kit_strdup("chanterelle") == NULL, 1);
     CHECK_INT(errno, ENOMEM);
 
-    // single-allocation functions: NULL when their malloc fails
     fail_nth(1);
     CHECK_INT(kit_substr("chanterelle", 2, 4) == NULL, 1);
     fail_nth(1);
@@ -218,9 +200,7 @@ int main(void)
     fail_nth(1);
     CHECK_INT(kit_lstnew("chant") == NULL, 1);
 
-    // kit_split: 1 malloc for the array + 1 per word. Failing at any of
-    // them returns NULL and frees what was built (leak check in the
-    // sanitizer build); nothing is allocated after the failed call.
+    // kit_split
     const char *line = "one,two,,three,four";
     fail_nth(0);
     char **words = kit_split(line, ',');
@@ -236,9 +216,7 @@ int main(void)
         CHECK_INT(malloc_calls, n);
     }
 
-    // kit_lstmap: 1 malloc per new node. Failing at node n returns NULL,
-    // passes every mapped content so far to del (the failed node's too),
-    // and frees every new node (leak check in the sanitizer build).
+    // kit_lstmap
     const char *items[] = {"chant", "erel", "le", "x"};
     fail_nth(0);
     kit_list *source = NULL;
@@ -266,10 +244,7 @@ int main(void)
         source = next;
     }
 
-    // kit_get_next_line: read a 6-line file, with lines shorter and longer
-    // than the read buffer, failing each malloc in turn. The call that hits
-    // the failure returns NULL with ENOMEM and frees the fd's saved state
-    // (leak check in the sanitizer build), with no malloc after it.
+    // kit_get_next_line
     size_t gnl_len = 3 * 5000 + 20;
     char *gnl_data = malloc(gnl_len);
     if (gnl_data != NULL) {
@@ -282,8 +257,7 @@ int main(void)
     }
     free(gnl_data);
 
-    // kit_get_next_line_reset: two fds read interleaved, failing each malloc
-    // in turn; the other fd's state survives the failure
+    // kit_get_next_line_reset
     size_t two_len = 4 * 5000;
     char *two_a = malloc(two_len);
     char *two_b = malloc(two_len);
@@ -299,7 +273,6 @@ int main(void)
     free(two_a);
     free(two_b);
 
-    // a 1 MB line grows by doubling: a few dozen mallocs, not one per read
     gnl_len = (size_t)1 << 20;
     gnl_data = malloc(gnl_len);
     if (gnl_data != NULL) {

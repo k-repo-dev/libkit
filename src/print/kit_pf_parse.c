@@ -1,7 +1,6 @@
 #include "kit_printf_internal.h"
 #include <limits.h>
 
-// the KIT_PF_ bit for a flag character, or 0 if c isn't a flag
 static unsigned int flag_bit(char c)
 {
     switch (c) {
@@ -20,7 +19,6 @@ static unsigned int flag_bit(char c)
     }
 }
 
-// the length modifier: hh h l ll z j t, or none
 static const char *parse_length(const char *format, kit_pf_spec *spec)
 {
     switch (*format) {
@@ -60,17 +58,14 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec, va_list *ap)
     spec->flags = 0;
     spec->precision = -1;
     spec->length = KIT_PF_LEN_NONE;
-    // flags, in any order and repeated
     while ((bit = flag_bit(*format)) != 0) {
         spec->flags |= bit;
         format++;
     }
-    // * takes the width from an int argument: negative means - and its size
     if (*format == '*') {
         int arg = va_arg(*ap, int);
 
         format++;
-        // decided: INT_MIN has no positive int, so it overflows
         if (arg == INT_MIN)
             return NULL;
         if (arg < 0) {
@@ -79,7 +74,6 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec, va_list *ap)
         }
         width = arg;
     }
-    // width: keep reading digits, but stop growing once past INT_MAX
     while (*format >= '0' && *format <= '9') {
         if (width <= INT_MAX)
             width = width * 10 + (*format - '0');
@@ -88,12 +82,10 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec, va_list *ap)
     if (width > INT_MAX)
         return NULL;
     spec->width = (int)width;
-    // precision: a '.' and optional digits (a bare '.' means 0)
     if (*format == '.') {
         long long precision = 0;
 
         format++;
-        // * takes it from an int argument: negative means none was given
         if (*format == '*') {
             int arg = va_arg(*ap, int);
 

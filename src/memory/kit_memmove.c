@@ -8,8 +8,6 @@ void *kit_memmove(void *dest, const void *src, size_t n)
     const unsigned char *s = src;
 
     if (d < s) {
-        // forward, like kit_memcpy. Each word is read before it is written,
-        // and a store at d < s can't reach source bytes not yet read.
 #ifdef __GNUC__
         for (; n > 0 && (uintptr_t)d % 8 != 0; n--)
             *d++ = *s++;
@@ -20,9 +18,6 @@ void *kit_memmove(void *dest, const void *src, size_t n)
         for (; n > 0; n--)
             *d++ = *s++;
     } else if (d > s) {
-        // backward from the end: bytes until d + n is aligned, then words,
-        // then the bytes at the start. A store above s + n can't reach
-        // source bytes not yet read.
         d += n;
         s += n;
 #ifdef __GNUC__

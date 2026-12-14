@@ -8,7 +8,6 @@
 #include <string.h>
 #include <unistd.h>
 
-// read everything written to the pipe, after its write end is closed
 static size_t read_all(int fd, char *buf, size_t size)
 {
     size_t total = 0;
@@ -47,7 +46,6 @@ static void test_putstr_fd_case(const char *s)
     int fds[2];
     static char buf[OUT_SIZE];
     size_t len = strlen(s);
-    // exact-size copy: ASan flags any read past the '\0'
     char *copy = malloc(len + 1);
 
     if (copy == NULL || pipe(fds) != 0) {
@@ -75,7 +73,6 @@ static void test_putendl_fd_case(const char *s)
     int fds[2];
     static char buf[OUT_SIZE];
     size_t len = strlen(s);
-    // exact-size copy: ASan flags any read past the '\0'
     char *copy = malloc(len + 1);
 
     if (copy == NULL || pipe(fds) != 0) {
@@ -141,7 +138,6 @@ int main(void)
         CHECK_INT(memcmp(buf, "chant", 5), 0);
     }
 
-    // an invalid fd: write fails, nothing crashes
     kit_putchar_fd('x', -1);
 
     // kit_putstr_fd
@@ -162,7 +158,6 @@ int main(void)
     for (size_t i = 0; i < sizeof strs / sizeof strs[0]; i++)
         test_putstr_fd_case(strs[i]);
 
-    // stops at the first '\0'
     char embedded[] = "ab\0cd";
     if (pipe(fds) == 0) {
         kit_putstr_fd(embedded, fds[1]);
@@ -173,7 +168,6 @@ int main(void)
         CHECK_INT(memcmp(buf, "ab", 2), 0);
     }
 
-    // NULL s: writes nothing, nothing crashes
     if (pipe(fds) == 0) {
         kit_putstr_fd(NULL, fds[1]);
         close(fds[1]);
@@ -188,7 +182,6 @@ int main(void)
     for (size_t i = 0; i < sizeof strs / sizeof strs[0]; i++)
         test_putendl_fd_case(strs[i]);
 
-    // stops at the first '\0', then the newline
     if (pipe(fds) == 0) {
         kit_putendl_fd(embedded, fds[1]);
         close(fds[1]);
@@ -198,7 +191,6 @@ int main(void)
         CHECK_INT(memcmp(buf, "ab\n", 3), 0);
     }
 
-    // two calls: two lines, in order
     if (pipe(fds) == 0) {
         kit_putendl_fd(word, fds[1]);
         kit_putendl_fd(word, fds[1]);
@@ -209,7 +201,6 @@ int main(void)
         CHECK_INT(memcmp(buf, "chant\nchant\n", 12), 0);
     }
 
-    // NULL s: writes nothing at all, not even the newline
     if (pipe(fds) == 0) {
         kit_putendl_fd(NULL, fds[1]);
         close(fds[1]);
@@ -225,7 +216,6 @@ int main(void)
     for (long long v = INT_MIN; v <= INT_MAX; v += 65521)
         test_putnbr_fd_case((int)v);
     for (long long p = 1; p <= INT_MAX; p *= 10) {
-        // around every power of ten, where the digit count changes
         test_putnbr_fd_case((int)p - 1);
         test_putnbr_fd_case((int)p);
         test_putnbr_fd_case((int)-p);
@@ -235,7 +225,6 @@ int main(void)
     test_putnbr_fd_case(INT_MIN);
     test_putnbr_fd_case(INT_MIN + 1);
 
-    // three calls: digits back to back, in order, nothing else
     if (pipe(fds) == 0) {
         kit_putnbr_fd(-42, fds[1]);
         kit_putnbr_fd(0, fds[1]);

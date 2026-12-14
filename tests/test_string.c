@@ -133,8 +133,6 @@ static void test_strncmp_case(const char *s1, const char *s2, size_t n)
     }
 }
 
-// strnstr is BSD-only (missing from glibc): reference = strstr on big cut to
-// len
 static long long ref_strnstr(const char *big, const char *little, size_t len)
 {
     char cut[300];
@@ -182,7 +180,6 @@ static void test_strdup_case(const char *s)
         fprintf(stderr, "kit_strdup mismatch: s=\"%s\" len=%zu\n", s, len);
         kit_test_failures++;
     } else {
-        // write every byte: ASan flags a copy shorter than len + 1
         memset(dup, '#', len + 1);
         CHECK_INT(strlen(s), len);
     }
@@ -208,7 +205,6 @@ static void test_substr_case(const char *s, unsigned int start, size_t len)
                 start, len);
         kit_test_failures++;
     } else {
-        // write every byte: ASan flags a block shorter than n + 1
         memset(actual, '#', n + 1);
     }
     free(actual);
@@ -230,7 +226,6 @@ static void test_strjoin_case(const char *s1, const char *s2)
         fprintf(stderr, "kit_strjoin mismatch: s1=\"%s\" s2=\"%s\"\n", s1, s2);
         kit_test_failures++;
     } else {
-        // write every byte: ASan flags a block shorter than len1 + len2 + 1
         memset(actual, '#', len1 + len2 + 1);
     }
     free(actual);
@@ -257,7 +252,6 @@ static void test_strtrim_case(const char *s1, const char *set)
                 set);
         kit_test_failures++;
     } else {
-        // write every byte: ASan flags a block shorter than the result + 1
         memset(actual, '#', end - start + 1);
     }
     free(actual);
@@ -266,7 +260,6 @@ static void test_strtrim_case(const char *s1, const char *set)
 static void free_split(char **words)
 {
     for (size_t i = 0; words != NULL && words[i] != NULL; i++) {
-        // write every byte: ASan flags a word shorter than its length + 1
         memset(words[i], '#', strlen(words[i]) + 1);
         free(words[i]);
     }
@@ -275,7 +268,6 @@ static void free_split(char **words)
 
 static void test_split_case(const char *s, char c)
 {
-    // strtok also skips empty fields, so it gives the expected words
     char copy[300];
     char delim[2] = {c, '\0'};
     char *expected[300];
@@ -310,7 +302,6 @@ static void test_itoa_case(int n)
                 actual == NULL ? "(null)" : actual);
         kit_test_failures++;
     } else {
-        // write every byte: ASan flags a block shorter than len + 1
         memset(actual, '#', len + 1);
     }
     free(actual);
@@ -333,7 +324,6 @@ static char map_shift(unsigned int i, char c)
     return (char)(c + i);
 }
 
-// records every call, to check f runs once per char, in order
 static unsigned int rec_index[300];
 static char rec_char[300];
 static size_t rec_calls;
@@ -365,7 +355,6 @@ static void test_strmapi_case(const char *s, char (*f)(unsigned int, char))
         fprintf(stderr, "kit_strmapi mismatch: s=\"%s\"\n", s);
         kit_test_failures++;
     } else {
-        // write every byte: ASan flags a block shorter than len + 1
         memset(actual, '#', len + 1);
     }
     free(actual);
@@ -383,7 +372,6 @@ static void iter_index(unsigned int i, char *c)
     *c = (char)('0' + i % 10);
 }
 
-// records every call, to check f gets each char's own address, in order
 static const char *iter_base;
 static size_t iter_calls;
 static int iter_bad;
@@ -407,7 +395,6 @@ static void test_striteri_case(const char *s, void (*f)(unsigned int, char *))
     for (size_t i = 0; i < len; i++)
         f((unsigned int)i, &expected[i]);
 
-    // exact-size copy: ASan flags any access past the '\0'
     memcpy(actual, s, len + 1);
     iter_base = actual;
     iter_calls = 0;
@@ -586,7 +573,7 @@ int main(void)
     }
     free(nonterm);
 
-    // kit_atoi (out-of-range input is undefined behaviour, so stay in range)
+    // kit_atoi
     const char *prefixes[] = {"",  " ",    "\t\n\v\f\r ", "   ",
                               "x", "\x1c", "\x80"};
     const char *signs[] = {"", "+", "-", "+-", "-+", "--", "- "};
@@ -606,7 +593,6 @@ int main(void)
                 for (size_t x = 0; x < nsuffixes; x++) {
                     snprintf(num, sizeof num, "%s%s%s%s", prefixes[p], signs[g],
                              bodies[b], suffixes[x]);
-                    // skip parses that would leave the int range
                     long long v = strtoll(num, NULL, 10);
                     if (v < INT_MIN || v > INT_MAX)
                         continue;
@@ -875,7 +861,6 @@ int main(void)
     for (long long v = INT_MIN; v <= INT_MAX; v += 65521)
         test_itoa_case((int)v);
     for (long long p = 1; p <= INT_MAX; p *= 10) {
-        // around every power of ten, where the digit count changes
         test_itoa_case((int)p - 1);
         test_itoa_case((int)p);
         test_itoa_case((int)-p);
@@ -972,7 +957,6 @@ int main(void)
     kit_striteri(empty, iter_record);
     CHECK_INT(iter_calls, 0);
 
-    // NULL s or f: nothing happens, nothing crashes
     iter_calls = 0;
     kit_striteri(NULL, iter_record);
     CHECK_INT(iter_calls, 0);
@@ -992,7 +976,6 @@ int main(void)
         test_strnlen_case(all, maxlen);
     test_strnlen_case(all, SIZE_MAX);
 
-    // exact-size heap buffers with no '\0': maxlen must stop the scan
     for (size_t len = 1; len <= SBUF; len++) {
         char *raw = malloc(len);
         if (raw == NULL)

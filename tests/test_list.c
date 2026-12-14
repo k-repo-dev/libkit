@@ -12,7 +12,6 @@ static void test_lstnew_case(void *content)
         fprintf(stderr, "kit_lstnew mismatch: content=%p\n", content);
         kit_test_failures++;
     } else {
-        // write both fields: ASan flags a block smaller than a kit_list
         node->content = NULL;
         node->next = node;
     }
@@ -28,7 +27,6 @@ static void free_list(kit_list *lst)
     }
 }
 
-// del callbacks that record what they were given
 static int del_calls;
 static void *del_last;
 
@@ -45,7 +43,6 @@ static void del_count(void *content)
     del_last = content;
 }
 
-// remembers the order of the contents it is given, then frees them
 static void *del_seen[32];
 
 static void del_record(void *content)
@@ -55,7 +52,6 @@ static void del_record(void *content)
     del_free(content);
 }
 
-// f callbacks for kit_lstiter
 static void iter_bump(void *content)
 {
     (*(int *)content)++;
@@ -71,7 +67,6 @@ static void iter_note(void *content)
     iter_calls++;
 }
 
-// f callbacks for kit_lstmap
 static void *map_double(void *content)
 {
     int *doubled = malloc(sizeof(int));
@@ -107,7 +102,6 @@ int main(void)
     test_lstnew_case(NULL);
     free(heap);
 
-    // NULL content is a valid value: the node is still created
     kit_list *empty = kit_lstnew(NULL);
     CHECK_INT(empty != NULL, 1);
     if (empty != NULL) {
@@ -116,7 +110,6 @@ int main(void)
     }
     free(empty);
 
-    // every call gives a new node, and the nodes can be linked
     kit_list *nodes[100];
     for (int i = 0; i < 100; i++)
         nodes[i] = kit_lstnew(&nodes[i]);
@@ -150,10 +143,8 @@ int main(void)
     for (int i = 0; i < 10; i++) {
         added[i] = kit_lstnew(&values[i]);
         kit_lstadd_front(&front, added[i]);
-        // the new node is the head right away
         CHECK_INT(front == added[i], 1);
     }
-    // order is reversed: 9, 8, ..., 0, then NULL
     kit_list *walk = front;
     for (int i = 9; i >= 0; i--) {
         CHECK_INT(walk == added[i], 1);
@@ -164,7 +155,6 @@ int main(void)
     }
     CHECK_INT(walk == NULL, 1);
 
-    // NULL lst or NULL node: nothing changes, nothing crashes
     kit_lstadd_front(&front, NULL);
     CHECK_INT(front == added[9], 1);
     kit_list *spare = kit_lstnew(&values[0]);
@@ -175,7 +165,6 @@ int main(void)
     free(spare);
     free_list(front);
 
-    // empty list: the node becomes the whole list
     kit_list *single = NULL;
     kit_list *only = kit_lstnew(word);
     kit_lstadd_front(&single, only);
@@ -198,11 +187,9 @@ int main(void)
         if (i == 48)
             middle = node;
     }
-    // counting doesn't change the list
     kit_list *head = sized;
     CHECK_INT(kit_lstsize(sized), 50);
     CHECK_INT(sized == head, 1);
-    // counting from a middle node gives the rest of the list
     if (middle != NULL)
         CHECK_INT(kit_lstsize(middle), 48);
     free_list(sized);
@@ -215,7 +202,6 @@ int main(void)
     CHECK_INT(kit_lstlast(NULL) == NULL, 1);
 
     kit_list *tail = kit_lstnew(word);
-    // a single node is its own last node
     CHECK_INT(kit_lstlast(tail) == tail, 1);
 
     kit_list *grown = tail;
@@ -224,13 +210,11 @@ int main(void)
         kit_list *node = kit_lstnew(&values[i % 10]);
         if (node == NULL)
             break;
-        // adding at the front keeps the first node last
         kit_lstadd_front(&grown, node);
         CHECK_INT(kit_lstlast(grown) == tail, 1);
         if (i == 15)
             inner = node;
     }
-    // from a middle node: same last node; the list is unchanged
     if (inner != NULL)
         CHECK_INT(kit_lstlast(inner) == tail, 1);
     CHECK_INT(kit_lstsize(grown), 31);
@@ -245,12 +229,10 @@ int main(void)
     for (int i = 0; i < 10; i++) {
         appended[i] = kit_lstnew(&values[i]);
         kit_lstadd_back(&back, appended[i]);
-        // the head stays the first node, the new node is last
         CHECK_INT(back == appended[0], 1);
         CHECK_INT(kit_lstlast(back) == appended[i], 1);
         CHECK_INT(kit_lstsize(back), i + 1);
     }
-    // order is kept: 0, 1, ..., 9, then NULL
     walk = back;
     for (int i = 0; i < 10; i++) {
         CHECK_INT(walk == appended[i], 1);
@@ -261,7 +243,6 @@ int main(void)
     }
     CHECK_INT(walk == NULL, 1);
 
-    // NULL lst or NULL node: nothing changes, nothing crashes
     kit_lstadd_back(&back, NULL);
     CHECK_INT(kit_lstsize(back), 10);
     kit_list *loose = kit_lstnew(word);
@@ -272,7 +253,6 @@ int main(void)
     free(loose);
     free_list(back);
 
-    // appending a node that has a chain behind it appends the whole chain
     kit_list *first = NULL;
     kit_list *chain = NULL;
     for (int i = 0; i < 2; i++)
@@ -285,8 +265,7 @@ int main(void)
     CHECK_INT(kit_lstlast(first) == chain_tail, 1);
     free_list(first);
 
-    // kit_lstdelone (the sanitizer build's leak check catches an unfreed
-    // node or content, ASan a double free)
+    // kit_lstdelone
     char *owned = malloc(12);
     if (owned != NULL)
         memcpy(owned, "chanterelle", 12);
@@ -300,7 +279,6 @@ int main(void)
         free(owned);
     }
 
-    // only that node goes: the next node stays usable
     kit_list *pair = NULL;
     kit_lstadd_back(&pair, kit_lstnew(&values[0]));
     kit_list *survivor = kit_lstnew(&values[1]);
@@ -317,7 +295,6 @@ int main(void)
         free_list(pair);
     }
 
-    // NULL content is still handed to del
     kit_list *blank = kit_lstnew(NULL);
     del_calls = 0;
     del_last = &values[0];
@@ -325,7 +302,6 @@ int main(void)
     CHECK_INT(del_calls, 1);
     CHECK_INT(del_last == NULL, 1);
 
-    // NULL lst or NULL del: nothing is called or freed
     del_calls = 0;
     kit_lstdelone(NULL, del_count);
     CHECK_INT(del_calls, 0);
@@ -336,8 +312,7 @@ int main(void)
     free(kept);
     kit_lstdelone(NULL, NULL);
 
-    // kit_lstclear: every node and content freed (leak check in the
-    // sanitizer build), first to last, and the list pointer set to NULL
+    // kit_lstclear
     kit_list *cleared = NULL;
     void *contents[20];
     for (int i = 0; i < 20; i++) {
@@ -362,7 +337,6 @@ int main(void)
         k++;
     }
 
-    // clearing from the middle: only that node and its successors go
     kit_list *part = NULL;
     for (int i = 0; i < 4; i++)
         kit_lstadd_back(&part, kit_lstnew(&values[i]));
@@ -376,14 +350,12 @@ int main(void)
     }
     free_list(part);
 
-    // empty list: del is never called, the pointer stays NULL
     kit_list *none = NULL;
     del_calls = 0;
     kit_lstclear(&none, del_count);
     CHECK_INT(del_calls, 0);
     CHECK_INT(none == NULL, 1);
 
-    // NULL lst or NULL del: nothing is called or freed
     kit_list *intact = NULL;
     for (int i = 0; i < 3; i++)
         kit_lstadd_back(&intact, kit_lstnew(&values[i]));
@@ -404,12 +376,10 @@ int main(void)
         kit_lstadd_back(&iterated, kit_lstnew(&counters[i]));
     int iter_size = kit_lstsize(iterated);
 
-    // f changes every content in place, once
     kit_lstiter(iterated, iter_bump);
     for (int i = 0; i < iter_size; i++)
         CHECK_INT(counters[i], i * 10 + 1);
 
-    // f sees every node's content, first to last
     iter_calls = 0;
     kit_lstiter(iterated, iter_note);
     CHECK_INT(iter_calls, iter_size);
@@ -419,10 +389,8 @@ int main(void)
         walk = walk->next;
     }
 
-    // the list itself is unchanged
     CHECK_INT(kit_lstsize(iterated), iter_size);
 
-    // NULL f: nothing happens; NULL list: f is never called
     kit_lstiter(iterated, NULL);
     for (int i = 0; i < iter_size; i++)
         CHECK_INT(counters[i], i * 10 + 1);
@@ -432,7 +400,6 @@ int main(void)
     kit_lstiter(NULL, NULL);
     free_list(iterated);
 
-    // NULL content is handed to f too
     kit_list *holes = NULL;
     kit_lstadd_back(&holes, kit_lstnew(NULL));
     kit_lstadd_back(&holes, kit_lstnew(&counters[0]));
@@ -449,7 +416,6 @@ int main(void)
         kit_lstadd_back(&source, kit_lstnew(&values[i]));
     int source_size = kit_lstsize(source);
 
-    // a new list: same length and order, new nodes, f's results as content
     kit_list *mapped = kit_lstmap(source, map_double, del_free);
     CHECK_INT(kit_lstsize(mapped), source_size);
     kit_list *from = source;
@@ -462,16 +428,13 @@ int main(void)
         from = from->next;
         to = to->next;
     }
-    // the source list is untouched
     CHECK_INT(kit_lstsize(source), source_size);
     for (int i = 0; i < 10; i++)
         CHECK_INT(values[i], i);
-    // clearing the new list frees every mapped content once (leak check)
     del_calls = 0;
     kit_lstclear(&mapped, del_free);
     CHECK_INT(del_calls, source_size);
 
-    // f runs once per node, first to last
     iter_calls = 0;
     kit_list *same = kit_lstmap(source, map_same, del_count);
     CHECK_INT(iter_calls, source_size);
@@ -482,14 +445,12 @@ int main(void)
     }
     free_list(same);
 
-    // f returning NULL is a valid content: the node is still made
     kit_list *nulls = kit_lstmap(source, map_null, del_count);
     CHECK_INT(kit_lstsize(nulls), source_size);
     if (nulls != NULL)
         CHECK_INT(nulls->content == NULL, 1);
     free_list(nulls);
 
-    // NULL list: empty result; NULL f or del: NULL, f is never called
     iter_calls = 0;
     CHECK_INT(kit_lstmap(NULL, map_same, del_count) == NULL, 1);
     CHECK_INT(kit_lstmap(source, NULL, del_count) == NULL, 1);

@@ -8,7 +8,6 @@ int kit_vdprintf(int fd, const char *restrict format, va_list ap)
     kit_pf_spec spec;
     va_list args;
 
-    // a copy, so the helpers can take it by pointer on every platform
     va_copy(args, ap);
     while (*format != '\0' && !out.failed) {
         const char *run = format;

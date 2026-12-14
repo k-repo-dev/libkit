@@ -1,4 +1,3 @@
-# coverage feedback from inside the kit_ functions, not just the fuzz targets
 target_compile_options(kit PRIVATE -fsanitize=fuzzer-no-link)
 
 add_executable(fuzz_strlen fuzz_strlen.c)

@@ -5,7 +5,6 @@
 
 kit_gnl_node **kit_gnl_state(void)
 {
-    // the one static variable: each fd's leftover bytes
     static kit_gnl_node *head;
 
     return &head;
@@ -53,7 +52,6 @@ int kit_gnl_append(kit_gnl_line *line, const char *src, size_t n)
     size_t need = line->len + n + 1;
 
     if (need > line->cap) {
-        // doubling keeps a long line linear: each byte is copied O(1) times
         size_t cap = line->cap * 2 > need ? line->cap * 2 : need;
         char *data = malloc(cap);
 

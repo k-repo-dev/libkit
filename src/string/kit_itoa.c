@@ -3,7 +3,6 @@
 
 char *kit_itoa(int n)
 {
-    // unsigned magnitude, so INT_MIN converts without overflow
     unsigned int m = (n < 0) ? 0u - (unsigned int)n : (unsigned int)n;
     size_t len = 0;
     char *str;
