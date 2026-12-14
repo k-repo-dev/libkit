@@ -90,7 +90,7 @@ ctest --test-dir build-asan --output-on-failure
 ```cmake
 include(FetchContent)
 FetchContent_Declare(libkit
-    GIT_REPOSITORY https://github.com/k-repo-dev/libkit---my-C-function-library.git
+    GIT_REPOSITORY https://github.com/k-repo-dev/libkit.git
     GIT_TAG main)
 FetchContent_MakeAvailable(libkit)
 
