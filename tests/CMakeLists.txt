@@ -13,6 +13,7 @@ kit_add_test(test_memory)
 kit_add_test(test_print)
 kit_add_test(test_list)
 kit_add_test(test_printf)
+kit_add_test(test_io)
 
 # A second, static copy of the library in which every malloc call goes to
 # kit_test_malloc (defined in test_alloc_fail.c), so that test can make

@@ -44,5 +44,14 @@ int main(void)
     CHECK_INT(strcmp(buf, "-42"), 0);
     CHECK_INT(kit_printf("%s", ""), 0);
 
+    // io
+    CHECK_INT(pipe(fds), 0);
+    CHECK_INT(write(fds[1], "x\n", 2), 2);
+    close(fds[1]);
+    char *line = kit_get_next_line(fds[0]);
+    close(fds[0]);
+    CHECK_INT(line != nullptr && strcmp(line, "x\n") == 0, 1);
+    free(line);
+
     return TEST_RESULT();
 }
