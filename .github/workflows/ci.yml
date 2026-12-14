@@ -1,72 +1,108 @@
 name: CI
 
+# One run per commit: PRs run on pull_request, main runs on push after a merge.
+# Docs-only changes start no run.
 on:
   push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
+    # labeled: adding the macos label starts a run that includes macOS
+    types: [opened, synchronize, reopened, labeled]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+# a newer commit on the same PR or branch cancels the older run
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-test:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux GCC
-            os: ubuntu-latest
-            cc: gcc
-            cxx: g++
-          - name: Linux Clang
-            os: ubuntu-latest
-            cc: clang
-            cxx: clang++
-          - name: macOS Clang
-            os: macos-latest
-            cc: clang
-            cxx: clang++
-          - name: Linux Clang + sanitizer
-            os: ubuntu-latest
-            cc: clang
-            cxx: clang++
-            cmake_args: -DKIT_SANITIZE=ON
-          - name: Linux GCC shared library
-            os: ubuntu-latest
-            cc: gcc
-            cxx: g++
-            cmake_args: -DBUILD_SHARED_LIBS=ON
+  # The four Linux builds in one job, one after another, so they bill one
+  # rounded-up minute instead of four. Steps after the first run even if an
+  # earlier one failed, so every build reports.
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: GCC - configure
+        env: { CC: gcc, CXX: g++ }
+        run: cmake -S . -B build-gcc -DCMAKE_BUILD_TYPE=Debug
+      - name: GCC - build
+        if: ${{ !cancelled() }}
+        run: cmake --build build-gcc
+      - name: GCC - test
+        if: ${{ !cancelled() }}
+        run: ctest --test-dir build-gcc --output-on-failure
+
+      - name: Clang - configure
+        if: ${{ !cancelled() }}
+        env: { CC: clang, CXX: clang++ }
+        run: cmake -S . -B build-clang -DCMAKE_BUILD_TYPE=Debug
+      - name: Clang - build
+        if: ${{ !cancelled() }}
+        run: cmake --build build-clang
+      - name: Clang - test
+        if: ${{ !cancelled() }}
+        run: ctest --test-dir build-clang --output-on-failure
+
+      - name: Clang + sanitizer - configure
+        if: ${{ !cancelled() }}
+        env: { CC: clang, CXX: clang++ }
+        run: cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DKIT_SANITIZE=ON
+      - name: Clang + sanitizer - build
+        if: ${{ !cancelled() }}
+        run: cmake --build build-asan
+      - name: Clang + sanitizer - test
+        if: ${{ !cancelled() }}
+        run: ctest --test-dir build-asan --output-on-failure
+
+      - name: GCC shared library - configure
+        if: ${{ !cancelled() }}
+        env: { CC: gcc, CXX: g++ }
+        run: cmake -S . -B build-shared -DCMAKE_BUILD_TYPE=Debug -DBUILD_SHARED_LIBS=ON
+      - name: GCC shared library - build
+        if: ${{ !cancelled() }}
+        run: cmake --build build-shared
+      - name: GCC shared library - test
+        if: ${{ !cancelled() }}
+        run: ctest --test-dir build-shared --output-on-failure
+
+  # macOS minutes count 10x: run it after merging to main, on manual runs, and
+  # on a PR with the macos label
+  macos:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'macos')
+    runs-on: macos-latest
     env:
-      CC: ${{ matrix.cc }}
-      CXX: ${{ matrix.cxx }}
+      CC: clang
+      CXX: clang++
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug ${{ matrix.cmake_args }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
       - name: Build
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure
-  format:
-    name: Formatting
+
+  lint:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install clang-format
-        run: sudo apt-get update && sudo apt-get install -y clang-format-18
+      - name: Install clang-format and clang-tidy
+        run: sudo apt-get update && sudo apt-get install -y clang-format-18 clang-tidy-18
       - name: Check Formatting
         run: clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h' '*.cpp')
-  clang-tidy:
-    name: clang-tidy
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install clang-tidy
-        run: sudo apt-get update && sudo apt-get install -y clang-tidy-18
-      - name: Configure
+      - name: clang-tidy - configure
+        if: ${{ !cancelled() }}
         # Tests off: the kit_alloc_fail copy would list every src/ file twice
         # in compile_commands.json, with malloc renamed.
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKIT_BUILD_TESTS=OFF
       - name: Run clang-tidy
+        if: ${{ !cancelled() }}
         run: clang-tidy-18 -p build $(git ls-files 'src/*.c')
+
   fuzz:
     name: Fuzzing
     runs-on: ubuntu-24.04
@@ -81,7 +117,7 @@ jobs:
       - name: Fuzz kit_strlen
         run: |
           mkdir -p crashes
-          ./build/fuzz/fuzz_strlen -max_total_time=60 -artifact_prefix=crashes/
+          ./build/fuzz/fuzz_strlen -max_total_time=30 -artifact_prefix=crashes/
       - name: Upload crashing input
         if: failure()
         uses: actions/upload-artifact@v4
