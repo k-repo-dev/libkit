@@ -52,7 +52,7 @@ static const char *parse_length(const char *format, kit_pf_spec *spec)
     }
 }
 
-const char *kit_pf_parse(const char *format, kit_pf_spec *spec)
+const char *kit_pf_parse(const char *format, kit_pf_spec *spec, va_list *ap)
 {
     long long width = 0;
     unsigned int bit;
@@ -64,6 +64,20 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec)
     while ((bit = flag_bit(*format)) != 0) {
         spec->flags |= bit;
         format++;
+    }
+    // * takes the width from an int argument: negative means - and its size
+    if (*format == '*') {
+        int arg = va_arg(*ap, int);
+
+        format++;
+        // decided: INT_MIN has no positive int, so it overflows
+        if (arg == INT_MIN)
+            return NULL;
+        if (arg < 0) {
+            spec->flags |= KIT_PF_MINUS;
+            arg = -arg;
+        }
+        width = arg;
     }
     // width: keep reading digits, but stop growing once past INT_MAX
     while (*format >= '0' && *format <= '9') {
@@ -79,6 +93,13 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec)
         long long precision = 0;
 
         format++;
+        // * takes it from an int argument: negative means none was given
+        if (*format == '*') {
+            int arg = va_arg(*ap, int);
+
+            format++;
+            precision = arg < 0 ? -1 : arg;
+        }
         while (*format >= '0' && *format <= '9') {
             if (precision <= INT_MAX)
                 precision = precision * 10 + (*format - '0');
