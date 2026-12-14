@@ -16,9 +16,12 @@ change small, easy to review, and in the style already here.
 - `-Wall -Wextra -Wpedantic -Werror` is on for the library and the tests, so any warning breaks the build.
 - CI builds with GCC and Clang on Linux, Clang on macOS, a sanitizer build and a
   shared-library build. Code must stay portable: no glibc-only or GNU extensions.
-  One exception: word-at-a-time memory functions may use
-  `__attribute__((__may_alias__))` on their word type, inside `#ifdef __GNUC__` with a
-  plain byte loop as the fallback, so word accesses are valid for any buffer.
+  Two exceptions, both inside `#ifdef __GNUC__`:
+  - Word-at-a-time memory functions may use `__attribute__((__may_alias__))` on their
+    word type, with a plain byte loop as the fallback, so word accesses are valid for
+    any buffer.
+  - `KIT_PRINTF_FORMAT` in `kit/print.h` wraps `__attribute__((__format__(...)))` so
+    the compiler checks `kit_printf` formats; it expands to nothing otherwise.
 - Enable the hook: `git config core.hooksPath .githooks`.
 
 ## Workflow: one issue at a time, lowest number first
