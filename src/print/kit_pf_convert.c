@@ -2,7 +2,6 @@
 #include "kit_printf_internal.h"
 #include <stdint.h>
 
-// the sign of a d or i number: - when negative, else + or space if asked
 static const char *sign_prefix(const kit_pf_spec *spec, int negative)
 {
     if (negative)
@@ -14,14 +13,12 @@ static const char *sign_prefix(const kit_pf_spec *spec, int negative)
     return "";
 }
 
-// # puts 0x or 0X before a nonzero hex value
 static const char *hex_prefix(const kit_pf_spec *spec, uintmax_t value,
                               const char *prefix)
 {
     return (spec->flags & KIT_PF_HASH) && value != 0 ? prefix : "";
 }
 
-// read a d or i argument with the type its length modifier names
 static intmax_t signed_arg(const kit_pf_spec *spec, va_list *ap)
 {
     switch (spec->length) {
@@ -33,11 +30,9 @@ static intmax_t signed_arg(const kit_pf_spec *spec, va_list *ap)
         return va_arg(*ap, long);
     case KIT_PF_LEN_LL:
         return va_arg(*ap, long long);
-    // intmax_t may be the same type as the next case's: not on every target
     // NOLINTNEXTLINE(bugprone-branch-clone)
     case KIT_PF_LEN_J:
         return va_arg(*ap, intmax_t);
-    // C11 has no signed size_t: ptrdiff_t is the same size on our targets
     case KIT_PF_LEN_Z:
     case KIT_PF_LEN_T:
         return va_arg(*ap, ptrdiff_t);
@@ -46,7 +41,6 @@ static intmax_t signed_arg(const kit_pf_spec *spec, va_list *ap)
     }
 }
 
-// read a u, x or X argument with the type its length modifier names
 static uintmax_t unsigned_arg(const kit_pf_spec *spec, va_list *ap)
 {
     switch (spec->length) {
@@ -58,13 +52,11 @@ static uintmax_t unsigned_arg(const kit_pf_spec *spec, va_list *ap)
         return va_arg(*ap, unsigned long);
     case KIT_PF_LEN_LL:
         return va_arg(*ap, unsigned long long);
-    // uintmax_t may be the same type as the next case's: not on every target
     // NOLINTNEXTLINE(bugprone-branch-clone)
     case KIT_PF_LEN_J:
         return va_arg(*ap, uintmax_t);
     case KIT_PF_LEN_Z:
         return va_arg(*ap, size_t);
-    // ptrdiff_t has no unsigned type: wrap it to size_t's width
     case KIT_PF_LEN_T:
         return (size_t)va_arg(*ap, ptrdiff_t);
     default:
@@ -92,10 +84,8 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         break;
     case 's':
         s = va_arg(*ap, const char *);
-        // like glibc: NULL prints "(null)", or nothing if the precision cuts it
         if (s == NULL)
             s = spec->precision >= 0 && spec->precision < 6 ? "" : "(null)";
-        // a precision limits the bytes read, so s needs no '\0' within it
         kit_pf_field(out, spec, s,
                      spec->precision >= 0
                          ? kit_strnlen(s, (size_t)spec->precision)
@@ -105,7 +95,6 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
     case 'd':
     case 'i':
         n = signed_arg(spec, ap);
-        // magnitude in unsigned arithmetic: no overflow even for the minimum
         kit_pf_number(out, spec, n < 0 ? 0 - (uintmax_t)n : (uintmax_t)n,
                       sign_prefix(spec, n < 0), 10, "0123456789");
         break;
@@ -127,7 +116,6 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         if (p == NULL)
             kit_pf_field(out, spec, "(nil)", 5, 0, 0);
         else {
-            // decided: precision and the 0 flag are ignored for %p
             plain = *spec;
             plain.precision = -1;
             plain.flags &= ~(unsigned int)KIT_PF_ZERO;

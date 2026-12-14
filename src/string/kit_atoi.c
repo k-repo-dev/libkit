@@ -11,7 +11,6 @@ int kit_atoi(const char *nptr)
         negative = (*nptr == '-');
         nptr++;
     }
-    // accumulate as a negative number so INT_MIN fits without overflow
     while (*nptr >= '0' && *nptr <= '9') {
         n = n * 10 - (*nptr - '0');
         nptr++;

@@ -21,7 +21,6 @@ void kit_pf_write(kit_pf_out *out, const char *s, size_t n)
     if (n == 0 || !kit_pf_room(out, n))
         return;
     out->total += n;
-    // write() may write fewer bytes than asked, so loop until all are out
     while (n > 0) {
         ssize_t written = write(out->fd, s, n);
         if (written <= 0) {
@@ -35,7 +34,6 @@ void kit_pf_write(kit_pf_out *out, const char *s, size_t n)
 
 void kit_pf_pad(kit_pf_out *out, char c, size_t n)
 {
-    // chunks from a fixed array, so a huge width needs no big buffer
     char chunk[4096];
 
     kit_memset(chunk, c, n < sizeof chunk ? n : sizeof chunk);
@@ -46,7 +44,6 @@ void kit_pf_pad(kit_pf_out *out, char c, size_t n)
     }
 }
 
-// build a small field in one buffer, so it goes out with a single write
 static void small_field(kit_pf_out *out, const char *s, size_t len,
                         size_t split, size_t zeros, size_t pad, int left)
 {
@@ -66,7 +63,6 @@ void kit_pf_field(kit_pf_out *out, const kit_pf_spec *spec, const char *s,
     size_t body = len + zeros;
     size_t pad = (size_t)spec->width > body ? (size_t)spec->width - body : 0;
 
-    // check the whole field first, so a huge width fails before any output
     if (!kit_pf_room(out, body + pad))
         return;
     if (body + pad <= KIT_PF_SMALL_FIELD) {
@@ -74,7 +70,6 @@ void kit_pf_field(kit_pf_out *out, const kit_pf_spec *spec, const char *s,
                     !(spec->flags & KIT_PF_MINUS));
         return;
     }
-    // a bigger field: padding and zeros in chunks, between separate writes
     if (!(spec->flags & KIT_PF_MINUS))
         kit_pf_pad(out, ' ', pad);
     if (zeros == 0) {

@@ -11,7 +11,6 @@ void *kit_calloc(size_t nmemb, size_t size)
         errno = ENOMEM;
         return NULL;
     }
-    // calloc may return NULL or a unique pointer for a zero size
     // NOLINTNEXTLINE(clang-analyzer-optin.portability.UnixAPI)
     p = malloc(nmemb * size);
     if (p == NULL) {

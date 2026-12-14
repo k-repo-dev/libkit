@@ -5,9 +5,6 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-// move fd's leftover up to and including its first '\n' (or all of it) into
-// line; returns 1 if that ended the line, 0 if more must be read, -1 if
-// malloc failed (the leftover is dropped then)
 static int from_leftover(int fd, kit_gnl_line *line)
 {
     kit_gnl_node **head = kit_gnl_state();
@@ -32,8 +29,6 @@ static int from_leftover(int fd, kit_gnl_line *line)
     return nl != NULL;
 }
 
-// read into line until a '\n' or EOF, keeping what follows the '\n';
-// returns 0, or -1 with errno from read() or ENOMEM
 static int read_rest(int fd, kit_gnl_line *line)
 {
     kit_gnl_node **head = kit_gnl_state();
@@ -45,7 +40,6 @@ static int read_rest(int fd, kit_gnl_line *line)
         errno = ENOMEM;
         return -1;
     }
-    // stop at the first '\n': a further read() could block on a pipe
     while ((n = read(fd, buf, KIT_GNL_BUFFER_SIZE)) > 0) {
         const char *nl = kit_memchr(buf, '\n', (size_t)n);
         size_t take = nl != NULL ? (size_t)(nl - buf) + 1 : (size_t)n;
@@ -76,7 +70,6 @@ char *kit_get_next_line(int fd)
 
     if (found == 0 && read_rest(fd, &line) != 0)
         found = -1;
-    // on an error, never a partial line
     if (found < 0 || line.len == 0) {
         free(line.data);
         return NULL;
