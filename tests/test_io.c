@@ -43,55 +43,93 @@ static int open_twice(const char *data, size_t len, int *a, int *b)
     return 0;
 }
 
+// one file read two ways: kit_get_next_line on kfd, getline on lf (a second
+// fd of the same file, with its own offset)
+typedef struct gnl_pair {
+    const char *what;
+    int kfd;
+    FILE *lf;
+    char *lline;
+    size_t lcap;
+    size_t line;
+    int done;
+} gnl_pair;
+
+// set up p for data; returns 0, or -1 (reported) if a file call failed
+static int pair_open(gnl_pair *p, const char *what, const char *data,
+                     size_t len)
+{
+    int lfd;
+
+    p->what = what;
+    p->lline = NULL;
+    p->lcap = 0;
+    p->line = 0;
+    p->done = 0;
+    if (open_twice(data, len, &p->kfd, &lfd) != 0 ||
+        (p->lf = fdopen(lfd, "r")) == NULL) {
+        fprintf(stderr, "kit_get_next_line: %s: file setup failed\n", what);
+        kit_test_failures++;
+        return -1;
+    }
+    return 0;
+}
+
+// compare the next line of both readers (length and bytes), or that both
+// ended (with errno untouched); sets p->done at the end
+static void pair_step(gnl_pair *p)
+{
+    char *k;
+    ssize_t llen;
+    int kerr;
+
+    p->line++;
+    errno = 0;
+    k = kit_get_next_line(p->kfd);
+    kerr = errno;
+    llen = getline(&p->lline, &p->lcap, p->lf);
+    if (k == NULL || llen < 0) {
+        if (k != NULL || llen >= 0 || kerr != 0) {
+            fprintf(stderr,
+                    "kit_get_next_line mismatch: %s, line %zu: kit %s, "
+                    "getline %s (errno %d)\n",
+                    p->what, p->line, k ? "has a line" : "ended",
+                    llen >= 0 ? "has a line" : "ended", kerr);
+            kit_test_failures++;
+        }
+        free(k);
+        p->done = 1;
+        return;
+    }
+    // a line holding '\0' is compared by getline's length
+    if (memcmp(k, p->lline, (size_t)llen) != 0 || k[llen] != '\0') {
+        fprintf(stderr,
+                "kit_get_next_line mismatch: %s, line %zu (%zd bytes)\n",
+                p->what, p->line, llen);
+        kit_test_failures++;
+    }
+    free(k);
+}
+
+static void pair_close(gnl_pair *p)
+{
+    free(p->lline);
+    fclose(p->lf);
+    close(p->kfd);
+}
+
 // read data with kit_get_next_line from one fd and getline from another,
 // comparing every line's length and bytes and that both end together
 static void test_get_next_line_case(const char *what, const char *data,
                                     size_t len)
 {
-    int kfd;
-    int lfd;
-    FILE *lf;
-    char *lline = NULL;
-    size_t lcap = 0;
+    gnl_pair p;
 
-    if (open_twice(data, len, &kfd, &lfd) != 0 ||
-        (lf = fdopen(lfd, "r")) == NULL) {
-        fprintf(stderr, "kit_get_next_line: %s: file setup failed\n", what);
-        kit_test_failures++;
+    if (pair_open(&p, what, data, len) != 0)
         return;
-    }
-    for (size_t line = 1;; line++) {
-        char *k;
-        ssize_t llen;
-
-        errno = 0;
-        k = kit_get_next_line(kfd);
-        int kerr = errno;
-        llen = getline(&lline, &lcap, lf);
-        if (k == NULL || llen < 0) {
-            if (k != NULL || llen >= 0 || kerr != 0) {
-                fprintf(stderr,
-                        "kit_get_next_line mismatch: %s, line %zu: kit %s, "
-                        "getline %s (errno %d)\n",
-                        what, line, k ? "has a line" : "ended",
-                        llen >= 0 ? "has a line" : "ended", kerr);
-                kit_test_failures++;
-            }
-            free(k);
-            break;
-        }
-        // a line holding '\0' is compared by getline's length
-        if (memcmp(k, lline, (size_t)llen) != 0 || k[llen] != '\0') {
-            fprintf(stderr,
-                    "kit_get_next_line mismatch: %s, line %zu (%zd bytes)\n",
-                    what, line, llen);
-            kit_test_failures++;
-        }
-        free(k);
-    }
-    free(lline);
-    fclose(lf);
-    close(kfd);
+    while (!p.done)
+        pair_step(&p);
+    pair_close(&p);
 }
 
 // n bytes of varied, newline-free text, then '\n' if newline is set
@@ -150,6 +188,60 @@ static void test_line_lengths(void)
         test_get_next_line_case("a 1 MB line, no newline", big, 1 << 20);
     }
     free(big);
+}
+
+// text of `lines` lines whose lengths (0 to ~9000 bytes) vary with seed, so
+// reads end mid-line and leave bytes saved; *len gets its size
+static char *make_text(unsigned int seed, size_t lines, size_t *len)
+{
+    char *text = malloc(lines * 9001);
+
+    *len = 0;
+    if (text == NULL)
+        return NULL;
+    for (size_t i = 0; i < lines; i++) {
+        size_t n = (i * 1237 + seed * 331) % 9000;
+
+        for (size_t j = 0; j < n; j++)
+            text[(*len)++] = (char)('a' + (j + seed) % 26);
+        text[(*len)++] = '\n';
+    }
+    return text;
+}
+
+// three files read in turn (A, B, C, A, ...), and the same three with A
+// read to EOF first, each compared with its own getline copy
+static void test_interleaved(void)
+{
+    const char *names[] = {"interleaved A", "interleaved B", "interleaved C"};
+    char *text[3];
+    size_t len[3];
+    gnl_pair p[3];
+    int opened = 0;
+
+    for (unsigned int i = 0; i < 3; i++)
+        text[i] = make_text(i + 1, 20 + 7 * i, &len[i]);
+    for (int round = 0; round < 2; round++) {
+        opened = 0;
+        for (int i = 0; i < 3 && text[i] != NULL; i++)
+            if (pair_open(&p[i], names[i], text[i], len[i]) == 0)
+                opened++;
+        if (opened < 3)
+            break;
+        if (round == 1)
+            while (!p[0].done)
+                pair_step(&p[0]);
+        while (!p[0].done || !p[1].done || !p[2].done)
+            for (int i = 0; i < 3; i++)
+                if (!p[i].done)
+                    pair_step(&p[i]);
+        for (int i = 0; i < 3; i++)
+            pair_close(&p[i]);
+    }
+    if (opened < 3)
+        kit_test_failures++;
+    for (int i = 0; i < 3; i++)
+        free(text[i]);
 }
 
 // compare one returned line with expected (len bytes), then free it
@@ -264,6 +356,67 @@ int main(void)
         CHECK_INT(errno, ERANGE);
         close(a);
         close(b);
+    }
+
+    // kit_get_next_line_reset
+    test_interleaved();
+
+    // fd reuse: after reset and close, a new file on the same fd number
+    // starts with its own first line, not the old file's saved bytes
+    int x;
+    int y;
+    if (open_twice("x1\nx2\nx3\n", 9, &x, &b) == 0) {
+        close(b);
+        check_line(kit_get_next_line(x), "x1\n", 3);
+        kit_get_next_line_reset(x);
+        close(x);
+        if (open_twice("y1\ny2\n", 6, &y, &b) == 0) {
+            CHECK_INT(y, x);
+            check_line(kit_get_next_line(y), "y1\n", 3);
+            check_line(kit_get_next_line(y), "y2\n", 3);
+            check_line(kit_get_next_line(y), NULL, 0);
+            close(y);
+            close(b);
+        }
+    }
+
+    // reset all: three half-read files leave nothing behind (the sanitizer
+    // build's leak check)
+    int half[3];
+    int other[3];
+    for (int i = 0; i < 3; i++)
+        if (open_twice("h1\nh2\nh3\n", 9, &half[i], &other[i]) == 0) {
+            close(other[i]);
+            check_line(kit_get_next_line(half[i]), "h1\n", 3);
+        } else
+            half[i] = -1;
+    kit_get_next_line_reset(-1);
+    for (int i = 0; i < 3; i++)
+        if (half[i] >= 0)
+            close(half[i]);
+
+    // no-op: resetting fds with nothing saved leaves a half-read fd alone
+    if (open_twice("n1\nn2\n", 6, &a, &b) == 0) {
+        check_line(kit_get_next_line(a), "n1\n", 3);
+        kit_get_next_line_reset(b);
+        kit_get_next_line_reset(9999);
+        check_line(kit_get_next_line(a), "n2\n", 3);
+        check_line(kit_get_next_line(a), NULL, 0);
+        close(a);
+        close(b);
+    }
+
+    // after a reset, reading continues from the read() position: "two\n"
+    // was read into the saved bytes and is gone
+    if (pipe(p) == 0) {
+        write_all(p[1], "one\ntwo\n", 8);
+        check_line(kit_get_next_line(p[0]), "one\n", 4);
+        kit_get_next_line_reset(p[0]);
+        write_all(p[1], "three\n", 6);
+        close(p[1]);
+        check_line(kit_get_next_line(p[0]), "three\n", 6);
+        check_line(kit_get_next_line(p[0]), NULL, 0);
+        close(p[0]);
     }
 
     return TEST_RESULT();
