@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -111,7 +112,7 @@ static void check_kit(const char *expected, size_t expected_len,
 // The combination generator: every format is "%" flags width precision conv,
 // built from the tables below and compared with libc for every value of the
 // conversion's argument type. Later issues extend the tables: more flags in a
-// conversion's row, and new columns (length, *) in run_generator.
+// conversion's row, and new loops (length, *) in run_generator.
 //
 // It runs tens of thousands of cases, so each case must be cheap: libc's
 // output goes to memory with snprintf (the same formatting code as dprintf),
@@ -169,13 +170,31 @@ static size_t gen_values(arg_kind kind)
     }
 }
 
+// compare libc's output (in gen_expected) with what kit appended to gen_kit
+static void gen_compare(const char *fmt, int lret, int kret)
+{
+    int kfd = fileno(gen_kit);
+    off_t end = lseek(kfd, 0, SEEK_CUR);
+    ssize_t got = -1;
+
+    if (end >= gen_offset && end - gen_offset <= GEN_BUF)
+        got = pread(kfd, gen_actual, (size_t)(end - gen_offset), gen_offset);
+    if (lret < 0 || lret >= GEN_BUF || kret != lret || got != lret ||
+        memcmp(gen_actual, gen_expected, (size_t)lret) != 0) {
+        fprintf(stderr,
+                "kit_printf mismatch: fmt=\"%s\": libc returned %d, kit "
+                "returned %d (%zd bytes)\n",
+                fmt, lret, kret, got);
+        kit_test_failures++;
+    }
+    gen_offset = end;
+}
+
 static void gen_case(const char *fmt, arg_kind kind, size_t v)
 {
     int kfd = fileno(gen_kit);
     int lret;
     int kret;
-    off_t end;
-    ssize_t got = -1;
 
     switch (kind) {
     case ARG_INT:
@@ -195,19 +214,160 @@ static void gen_case(const char *fmt, arg_kind kind, size_t v)
         kret = kit_dprintf(kfd, fmt, gen_ptrs[v]);
         break;
     }
-    // what kit appended since the last case
-    end = lseek(kfd, 0, SEEK_CUR);
-    if (end >= gen_offset && end - gen_offset <= GEN_BUF)
-        got = pread(kfd, gen_actual, (size_t)(end - gen_offset), gen_offset);
-    if (lret < 0 || lret >= GEN_BUF || kret != lret || got != lret ||
-        memcmp(gen_actual, gen_expected, (size_t)lret) != 0) {
-        fprintf(stderr,
-                "kit_printf mismatch: fmt=\"%s\": libc returned %d, kit "
-                "returned %d (%zd bytes)\n",
-                fmt, lret, kret, got);
-        kit_test_failures++;
+    gen_compare(fmt, lret, kret);
+}
+
+// Length modifiers get their own, smaller loop: they only change how the
+// argument is read, so each one runs with every flag subset but only a few
+// widths and precisions, over the boundary values of its types. The value is
+// passed with the type the modifier names (hh and h take an int, also one
+// outside the smaller type's range).
+typedef enum {
+    T_INT,
+    T_LONG,
+    T_ULONG,
+    T_LLONG,
+    T_ULLONG,
+    T_SIZE,
+    T_PTRDIFF,
+    T_INTMAX,
+    T_UINTMAX
+} gen_type;
+
+static const intmax_t gen_hh[] = {0,         1,   -1,   SCHAR_MIN, SCHAR_MAX,
+                                  UCHAR_MAX, 300, -129, INT_MIN,   INT_MAX};
+static const intmax_t gen_h[] = {0,         1,     -1,     SHRT_MIN, SHRT_MAX,
+                                 USHRT_MAX, 70000, -32769, INT_MIN,  INT_MAX};
+static const intmax_t gen_l[] = {0, 1, -1, LONG_MIN, LONG_MAX};
+static const uintmax_t gen_ul[] = {0, 1, (uintmax_t)LONG_MAX + 1, ULONG_MAX};
+static const intmax_t gen_ll[] = {0, 1, -1, LLONG_MIN, LLONG_MAX};
+static const uintmax_t gen_ull[] = {0, 1, (uintmax_t)LLONG_MAX + 1, ULLONG_MAX};
+static const uintmax_t gen_size[] = {0, 1, SIZE_MAX / 2 + 1, SIZE_MAX};
+static const intmax_t gen_ptrdiff[] = {0, 1, -1, PTRDIFF_MIN, PTRDIFF_MAX};
+static const intmax_t gen_intmax[] = {0, 1, -1, INTMAX_MIN, INTMAX_MAX};
+static const uintmax_t gen_uintmax[] = {0, 1, (uintmax_t)INTMAX_MAX + 1,
+                                        UINTMAX_MAX};
+
+// each modifier with the types and values for d i (signed) and u x X
+// (unsigned); an unsigned list of NULL reuses the signed one (hh h t)
+static const struct gen_length {
+    const char *mod;
+    gen_type stype;
+    const intmax_t *svals;
+    size_t ns;
+    gen_type utype;
+    const uintmax_t *uvals;
+    size_t nu;
+} gen_lengths[] = {
+    {"hh", T_INT, gen_hh, COUNT(gen_hh), T_INT, NULL, 0},
+    {"h", T_INT, gen_h, COUNT(gen_h), T_INT, NULL, 0},
+    {"l", T_LONG, gen_l, COUNT(gen_l), T_ULONG, gen_ul, COUNT(gen_ul)},
+    {"ll", T_LLONG, gen_ll, COUNT(gen_ll), T_ULLONG, gen_ull, COUNT(gen_ull)},
+    // C11 has no signed size_t: ptrdiff_t, as in the library
+    {"z", T_PTRDIFF, gen_ptrdiff, COUNT(gen_ptrdiff), T_SIZE, gen_size,
+     COUNT(gen_size)},
+    {"j", T_INTMAX, gen_intmax, COUNT(gen_intmax), T_UINTMAX, gen_uintmax,
+     COUNT(gen_uintmax)},
+    {"t", T_PTRDIFF, gen_ptrdiff, COUNT(gen_ptrdiff), T_PTRDIFF, NULL, 0},
+};
+
+static const char *const gen_len_widths[] = {"", "25"};
+static const char *const gen_len_precisions[] = {"", ".0", ".25"};
+
+// run one length case: s for the signed types, u for the unsigned ones
+static void gen_length_case(const char *fmt, gen_type type, intmax_t s,
+                            uintmax_t u)
+{
+    int kfd = fileno(gen_kit);
+    int lret;
+    int kret;
+
+    switch (type) {
+    case T_INT:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, (int)s);
+        kret = kit_dprintf(kfd, fmt, (int)s);
+        break;
+    case T_LONG:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, (long)s);
+        kret = kit_dprintf(kfd, fmt, (long)s);
+        break;
+    case T_ULONG:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, (unsigned long)u);
+        kret = kit_dprintf(kfd, fmt, (unsigned long)u);
+        break;
+    case T_LLONG:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, (long long)s);
+        kret = kit_dprintf(kfd, fmt, (long long)s);
+        break;
+    case T_ULLONG:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, (unsigned long long)u);
+        kret = kit_dprintf(kfd, fmt, (unsigned long long)u);
+        break;
+    case T_SIZE:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, (size_t)u);
+        kret = kit_dprintf(kfd, fmt, (size_t)u);
+        break;
+    case T_PTRDIFF:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, (ptrdiff_t)s);
+        kret = kit_dprintf(kfd, fmt, (ptrdiff_t)s);
+        break;
+    case T_INTMAX:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, s);
+        kret = kit_dprintf(kfd, fmt, s);
+        break;
+    default:
+        lret = snprintf(gen_expected, GEN_BUF, fmt, u);
+        kret = kit_dprintf(kfd, fmt, u);
+        break;
     }
-    gen_offset = end;
+    gen_compare(fmt, lret, kret);
+}
+
+// the flags of mask's bits in all, as a string in out
+static void flag_subset(const char *all, unsigned int mask, char *out)
+{
+    size_t f = 0;
+
+    for (size_t b = 0; all[b] != '\0'; b++)
+        if (mask & (1u << b))
+            out[f++] = all[b];
+    out[f] = '\0';
+}
+
+// every modifier with d i u x X, their flag subsets and the short width and
+// precision lists
+static void run_length_generator(void)
+{
+    char flags[8];
+    char fmt[64];
+
+    for (size_t l = 0; l < COUNT(gen_lengths); l++) {
+        const struct gen_length *len = &gen_lengths[l];
+
+        for (size_t c = 0; c < COUNT(gen_convs); c++) {
+            const struct gen_conv *conv = &gen_convs[c];
+            int is_signed = conv->conv == 'd' || conv->conv == 'i';
+            int use_u = !is_signed && len->uvals != NULL;
+
+            if (strchr("diuxX", conv->conv) == NULL)
+                continue;
+            for (unsigned int mask = 0; mask < (1u << strlen(conv->flags));
+                 mask++) {
+                flag_subset(conv->flags, mask, flags);
+                for (size_t w = 0; w < COUNT(gen_len_widths); w++)
+                    for (size_t p = 0; p < COUNT(gen_len_precisions); p++) {
+                        snprintf(fmt, sizeof fmt, "%%%s%s%s%s%c", flags,
+                                 gen_len_widths[w], gen_len_precisions[p],
+                                 len->mod, conv->conv);
+                        for (size_t v = 0; v < (use_u ? len->nu : len->ns); v++)
+                            gen_length_case(fmt,
+                                            use_u ? len->utype : len->stype,
+                                            use_u ? 0 : len->svals[v],
+                                            use_u ? len->uvals[v] : 0);
+                    }
+            }
+        }
+    }
 }
 
 static void run_generator(void)
@@ -223,15 +383,11 @@ static void run_generator(void)
     }
     for (size_t c = 0; c < COUNT(gen_convs); c++) {
         const struct gen_conv *conv = &gen_convs[c];
-        size_t nflags = strlen(conv->flags);
 
         // every subset of the conversion's flags
-        for (unsigned int mask = 0; mask < (1u << nflags); mask++) {
-            size_t f = 0;
-            for (size_t b = 0; b < nflags; b++)
-                if (mask & (1u << b))
-                    flags[f++] = conv->flags[b];
-            flags[f] = '\0';
+        for (unsigned int mask = 0; mask < (1u << strlen(conv->flags));
+             mask++) {
+            flag_subset(conv->flags, mask, flags);
             for (size_t w = 0; w < COUNT(gen_widths); w++) {
                 size_t nprec = conv->precision ? COUNT(gen_precisions) : 1;
                 for (size_t p = 0; p < nprec; p++) {
@@ -243,6 +399,7 @@ static void run_generator(void)
             }
         }
     }
+    run_length_generator();
     fclose(gen_kit);
 }
 
@@ -509,6 +666,28 @@ int main(void)
     check_kit("0x12", 4, 4, "%#p", (void *)0x12);
     check_kit("(nil)", 5, 5, "%+p", (void *)NULL);
     check_kit("%", 1, 1, "%+ #%");
+
+    // length modifiers
+    check_kit("-128", 4, 4, "%hhd", SCHAR_MIN);
+    check_kit("44", 2, 2, "%hhd", 300);
+    check_kit("255", 3, 3, "%hhu", -1);
+    check_kit("-1", 2, 2, "%hd", 65535);
+    check_kit("ffff", 4, 4, "%hx", -1);
+    check_kit("-9223372036854775808", 20, 20, "%lld", LLONG_MIN);
+    check_kit("18446744073709551615", 20, 20, "%llu", ULLONG_MAX);
+    check_kit("42", 2, 2, "%zu", (size_t)42);
+    check_kit("-42", 3, 3, "%zd", (ptrdiff_t)-42);
+    check_kit("-7", 2, 2, "%td", (ptrdiff_t)-7);
+    check_kit("FF", 2, 2, "%jX", (uintmax_t)255);
+    check_kit("+0000000000005", 14, 14, "%+014ld", 5L);
+    // decided: l is ignored for c and s (no wide characters), and every
+    // modifier is ignored for p and %
+    check_kit("a", 1, 1, "%lc", 'a');
+    check_kit("ab", 2, 2, "%ls", "ab");
+    check_kit("0x12", 4, 4, "%lp", (void *)0x12);
+    check_kit("0x12", 4, 4, "%hhp", (void *)0x12);
+    check_kit("%", 1, 1, "%ll%");
+    check_kit("%", 1, 1, "%z%");
 
     // write errors return -1
     errno = 0;

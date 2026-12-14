@@ -15,10 +15,61 @@ static const char *sign_prefix(const kit_pf_spec *spec, int negative)
 }
 
 // # puts 0x or 0X before a nonzero hex value
-static const char *hex_prefix(const kit_pf_spec *spec, unsigned int value,
+static const char *hex_prefix(const kit_pf_spec *spec, uintmax_t value,
                               const char *prefix)
 {
     return (spec->flags & KIT_PF_HASH) && value != 0 ? prefix : "";
+}
+
+// read a d or i argument with the type its length modifier names
+static intmax_t signed_arg(const kit_pf_spec *spec, va_list *ap)
+{
+    switch (spec->length) {
+    case KIT_PF_LEN_HH:
+        return (signed char)va_arg(*ap, int);
+    case KIT_PF_LEN_H:
+        return (short)va_arg(*ap, int);
+    case KIT_PF_LEN_L:
+        return va_arg(*ap, long);
+    case KIT_PF_LEN_LL:
+        return va_arg(*ap, long long);
+    // intmax_t may be the same type as the next case's: not on every target
+    // NOLINTNEXTLINE(bugprone-branch-clone)
+    case KIT_PF_LEN_J:
+        return va_arg(*ap, intmax_t);
+    // C11 has no signed size_t: ptrdiff_t is the same size on our targets
+    case KIT_PF_LEN_Z:
+    case KIT_PF_LEN_T:
+        return va_arg(*ap, ptrdiff_t);
+    default:
+        return va_arg(*ap, int);
+    }
+}
+
+// read a u, x or X argument with the type its length modifier names
+static uintmax_t unsigned_arg(const kit_pf_spec *spec, va_list *ap)
+{
+    switch (spec->length) {
+    case KIT_PF_LEN_HH:
+        return (unsigned char)va_arg(*ap, int);
+    case KIT_PF_LEN_H:
+        return (unsigned short)va_arg(*ap, int);
+    case KIT_PF_LEN_L:
+        return va_arg(*ap, unsigned long);
+    case KIT_PF_LEN_LL:
+        return va_arg(*ap, unsigned long long);
+    // uintmax_t may be the same type as the next case's: not on every target
+    // NOLINTNEXTLINE(bugprone-branch-clone)
+    case KIT_PF_LEN_J:
+        return va_arg(*ap, uintmax_t);
+    case KIT_PF_LEN_Z:
+        return va_arg(*ap, size_t);
+    // ptrdiff_t has no unsigned type: wrap it to size_t's width
+    case KIT_PF_LEN_T:
+        return (size_t)va_arg(*ap, ptrdiff_t);
+    default:
+        return va_arg(*ap, unsigned int);
+    }
 }
 
 void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
@@ -27,8 +78,8 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
     unsigned char c;
     const char *s;
     const void *p;
-    long long n;
-    unsigned int u;
+    intmax_t n;
+    uintmax_t u;
     kit_pf_spec plain;
 
     switch (spec->conv) {
@@ -53,24 +104,21 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         break;
     case 'd':
     case 'i':
-        n = va_arg(*ap, int);
+        n = signed_arg(spec, ap);
         // magnitude in unsigned arithmetic: no overflow even for the minimum
-        kit_pf_number(out, spec,
-                      n < 0 ? 0ULL - (unsigned long long)n
-                            : (unsigned long long)n,
+        kit_pf_number(out, spec, n < 0 ? 0 - (uintmax_t)n : (uintmax_t)n,
                       sign_prefix(spec, n < 0), 10, "0123456789");
         break;
     case 'u':
-        kit_pf_number(out, spec, va_arg(*ap, unsigned int), "", 10,
-                      "0123456789");
+        kit_pf_number(out, spec, unsigned_arg(spec, ap), "", 10, "0123456789");
         break;
     case 'x':
-        u = va_arg(*ap, unsigned int);
+        u = unsigned_arg(spec, ap);
         kit_pf_number(out, spec, u, hex_prefix(spec, u, "0x"), 16,
                       "0123456789abcdef");
         break;
     case 'X':
-        u = va_arg(*ap, unsigned int);
+        u = unsigned_arg(spec, ap);
         kit_pf_number(out, spec, u, hex_prefix(spec, u, "0X"), 16,
                       "0123456789ABCDEF");
         break;
