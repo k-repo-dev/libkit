@@ -134,10 +134,10 @@ static const struct gen_conv {
     const char *flags;
     int precision; // 1 if a precision applies (compared with libc)
 } gen_convs[] = {
-    {'c', ARG_INT, "-", 0},   {'s', ARG_STR, "-", 1},
-    {'p', ARG_PTR, "-", 0},   {'d', ARG_INT, "-0", 1},
-    {'i', ARG_INT, "-0", 1},  {'u', ARG_UINT, "-0", 1},
-    {'x', ARG_UINT, "-0", 1}, {'X', ARG_UINT, "-0", 1},
+    {'c', ARG_INT, "-", 0},    {'s', ARG_STR, "-", 1},
+    {'p', ARG_PTR, "-", 0},    {'d', ARG_INT, "-0+ ", 1},
+    {'i', ARG_INT, "-0+ ", 1}, {'u', ARG_UINT, "-0", 1},
+    {'x', ARG_UINT, "-0#", 1}, {'X', ARG_UINT, "-0#", 1},
 };
 
 static const char *const gen_widths[] = {"",  "0",  "1",  "2",  "3",    "5",
@@ -482,6 +482,33 @@ int main(void)
     // point)
     const char *minus_zero = "%-01000d";
     CHECK_PRINTF(minus_zero, -42);
+
+    // the #, + and space flags
+    check_kit("0xff", 4, 4, "%#x", 255u);
+    check_kit("0", 1, 1, "%#x", 0u);
+    check_kit("0x0000ff", 8, 8, "%#08x", 255u);
+    check_kit("+5", 2, 2, "%+d", 5);
+    check_kit(" 5", 2, 2, "% d", 5);
+    check_kit("+5", 2, 2, "%+ d", 5);
+    check_kit("0XFF", 4, 4, "%#X", 255u);
+    check_kit("0x00a", 5, 5, "%#.3x", 10u);
+    check_kit("", 0, 0, "%#.0x", 0u);
+    check_kit("-5", 2, 2, "% d", -5);
+    check_kit("+0005", 5, 5, "%+05d", 5);
+    check_kit("+0", 2, 2, "%+i", 0);
+    // decided: # + and space are ignored for u c s p % (glibc prints %+p as
+    // +0x12)
+    check_kit("7", 1, 1, "%+u", 7u);
+    check_kit("7", 1, 1, "% u", 7u);
+    check_kit("7", 1, 1, "%#u", 7u);
+    check_kit("a", 1, 1, "%+c", 'a');
+    check_kit("a", 1, 1, "%#c", 'a');
+    check_kit("ab", 2, 2, "% s", "ab");
+    check_kit("0x12", 4, 4, "%+p", (void *)0x12);
+    check_kit("0x12", 4, 4, "% p", (void *)0x12);
+    check_kit("0x12", 4, 4, "%#p", (void *)0x12);
+    check_kit("(nil)", 5, 5, "%+p", (void *)NULL);
+    check_kit("%", 1, 1, "%+ #%");
 
     // write errors return -1
     errno = 0;

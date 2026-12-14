@@ -2,6 +2,25 @@
 #include "kit_printf_internal.h"
 #include <stdint.h>
 
+// the sign of a d or i number: - when negative, else + or space if asked
+static const char *sign_prefix(const kit_pf_spec *spec, int negative)
+{
+    if (negative)
+        return "-";
+    if (spec->flags & KIT_PF_PLUS)
+        return "+";
+    if (spec->flags & KIT_PF_SPACE)
+        return " ";
+    return "";
+}
+
+// # puts 0x or 0X before a nonzero hex value
+static const char *hex_prefix(const kit_pf_spec *spec, unsigned int value,
+                              const char *prefix)
+{
+    return (spec->flags & KIT_PF_HASH) && value != 0 ? prefix : "";
+}
+
 void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
                     const char *text, size_t len)
 {
@@ -9,6 +28,7 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
     const char *s;
     const void *p;
     long long n;
+    unsigned int u;
     kit_pf_spec plain;
 
     switch (spec->conv) {
@@ -38,18 +58,20 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
         kit_pf_number(out, spec,
                       n < 0 ? 0ULL - (unsigned long long)n
                             : (unsigned long long)n,
-                      n < 0 ? "-" : "", 10, "0123456789");
+                      sign_prefix(spec, n < 0), 10, "0123456789");
         break;
     case 'u':
         kit_pf_number(out, spec, va_arg(*ap, unsigned int), "", 10,
                       "0123456789");
         break;
     case 'x':
-        kit_pf_number(out, spec, va_arg(*ap, unsigned int), "", 16,
+        u = va_arg(*ap, unsigned int);
+        kit_pf_number(out, spec, u, hex_prefix(spec, u, "0x"), 16,
                       "0123456789abcdef");
         break;
     case 'X':
-        kit_pf_number(out, spec, va_arg(*ap, unsigned int), "", 16,
+        u = va_arg(*ap, unsigned int);
+        kit_pf_number(out, spec, u, hex_prefix(spec, u, "0X"), 16,
                       "0123456789ABCDEF");
         break;
     case 'p':
