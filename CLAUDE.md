@@ -84,6 +84,9 @@ change small, easy to review, and in the style already here.
   Reusing other `kit_` functions is fine (e.g. `kit_strlen`).
 - Declare the loop variable in the `for` (`for (size_t i = 0; ...)`). No braces around a
   single-statement `if`. Keep functions short and plain, without clever tricks.
+- No comments except public API docs in `include/`, tool directives (`NOLINT`, shebangs),
+  the `// kit_<name>` test section markers and the module markers in `src/CMakeLists.txt`.
+  Explain non-obvious choices in the PR.
 
 ## Test conventions
 - No framework. `tests/kit_test.h` provides `CHECK_INT(actual, expected)`,
