@@ -14,8 +14,9 @@ change small, easy to review, and in the style already here.
     clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h' '*.cpp')
 
 - `-Wall -Wextra -Wpedantic -Werror` is on for the library and the tests, so any warning breaks the build.
-- CI builds with GCC and Clang on Linux, Clang on macOS, a sanitizer build and a
-  shared-library build. Code must stay portable: no glibc-only or GNU extensions.
+- CI runs the Linux builds (GCC, Clang, sanitizer, shared library) on every PR;
+  macOS (Clang) runs after merging to `main`, or on a PR labeled `macos`.
+  Code must stay portable: no glibc-only or GNU extensions.
   Two exceptions, both inside `#ifdef __GNUC__`:
   - Word-at-a-time memory functions may use `__attribute__((__may_alias__))` on their
     word type, with a plain byte loop as the fallback, so word accesses are valid for
