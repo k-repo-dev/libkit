@@ -4,7 +4,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// libFuzzer calls this with random bytes; any disagreement with libc aborts
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     char *s = malloc(size + 1);

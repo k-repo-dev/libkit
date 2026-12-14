@@ -123,7 +123,6 @@ static void test_calloc_case(size_t nmemb, size_t size)
 {
     size_t total = nmemb * size;
 
-    // leave a dirty freed block behind so malloc may hand it back unzeroed
     unsigned char *dirty = malloc(total);
     if (dirty != NULL) {
         memset(dirty, 0xa5, total);
@@ -143,7 +142,6 @@ static void test_calloc_case(size_t nmemb, size_t size)
                 nmemb, size);
         kit_test_failures++;
     }
-    // touch every byte: ASan flags a block smaller than nmemb * size
     if (actual != NULL)
         memset(actual, 'k', total);
     free(actual);
@@ -160,7 +158,6 @@ int main(void)
             for (size_t n = 0; offset + n <= BUF_SIZE - 8; n++)
                 test_memset_case(offset, n, values[v]);
 
-    // exact-size heap buffer: ASan flags any write past the end
     unsigned char *p = malloc(17);
     if (p != NULL) {
         kit_memset(p, 'x', 17);
@@ -182,8 +179,7 @@ int main(void)
     free(hs);
     free(hd);
 
-    // kit_memmove: offsets 0-23, so src and dest are also 8 or 16 bytes apart
-    // (same alignment), which is when the word loops run
+    // kit_memmove
     for (size_t src_off = 0; src_off < 24; src_off++)
         for (size_t dst_off = 0; dst_off < 24; dst_off++)
             for (size_t n = 0; n <= BUF_SIZE - 24; n++)
@@ -277,14 +273,12 @@ int main(void)
     test_calloc_case(1000, 1000);
     test_calloc_case(1, 1 << 20);
 
-    // nmemb * size overflows size_t: must fail, not allocate a short block
     CHECK_INT(kit_calloc(SIZE_MAX, 2) == NULL, 1);
     CHECK_INT(kit_calloc(2, SIZE_MAX) == NULL, 1);
     CHECK_INT(kit_calloc(SIZE_MAX / 2 + 1, 2) == NULL, 1);
     CHECK_INT(kit_calloc(SIZE_MAX, SIZE_MAX) == NULL, 1);
     CHECK_INT(kit_calloc((SIZE_MAX >> 4) + 1, 16) == NULL, 1);
 
-    // ...and set errno to ENOMEM, like calloc(3)
     errno = 0;
     CHECK_INT(kit_calloc(SIZE_MAX, 2) == NULL, 1);
     CHECK_INT(errno, ENOMEM);
@@ -292,7 +286,6 @@ int main(void)
     CHECK_INT(kit_calloc(2, SIZE_MAX) == NULL, 1);
     CHECK_INT(errno, ENOMEM);
 
-    // zero-sized requests give NULL or a pointer free() accepts
     free(kit_calloc(0, 0));
     free(kit_calloc(0, 16));
     free(kit_calloc(16, 0));

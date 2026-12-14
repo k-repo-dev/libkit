@@ -9,7 +9,6 @@
 #include <string.h>
 #include <unistd.h>
 
-// write all of data to fd
 static void write_all(int fd, const char *data, size_t len)
 {
     while (len > 0) {
@@ -24,8 +23,6 @@ static void write_all(int fd, const char *data, size_t len)
     }
 }
 
-// a temp file holding data, opened twice for reading (separate offsets) and
-// already unlinked; returns 0, or -1 if a file call failed
 static int open_twice(const char *data, size_t len, int *a, int *b)
 {
     char path[] = "/tmp/kit_test_io_XXXXXX";
@@ -43,8 +40,6 @@ static int open_twice(const char *data, size_t len, int *a, int *b)
     return 0;
 }
 
-// one file read two ways: kit_get_next_line on kfd, getline on lf (a second
-// fd of the same file, with its own offset)
 typedef struct gnl_pair {
     const char *what;
     int kfd;
@@ -55,7 +50,6 @@ typedef struct gnl_pair {
     int done;
 } gnl_pair;
 
-// set up p for data; returns 0, or -1 (reported) if a file call failed
 static int pair_open(gnl_pair *p, const char *what, const char *data,
                      size_t len)
 {
@@ -75,8 +69,6 @@ static int pair_open(gnl_pair *p, const char *what, const char *data,
     return 0;
 }
 
-// compare the next line of both readers (length and bytes), or that both
-// ended (with errno untouched); sets p->done at the end
 static void pair_step(gnl_pair *p)
 {
     char *k;
@@ -101,7 +93,6 @@ static void pair_step(gnl_pair *p)
         p->done = 1;
         return;
     }
-    // a line holding '\0' is compared by getline's length
     if (memcmp(k, p->lline, (size_t)llen) != 0 || k[llen] != '\0') {
         fprintf(stderr,
                 "kit_get_next_line mismatch: %s, line %zu (%zd bytes)\n",
@@ -118,8 +109,6 @@ static void pair_close(gnl_pair *p)
     close(p->kfd);
 }
 
-// read data with kit_get_next_line from one fd and getline from another,
-// comparing every line's length and bytes and that both end together
 static void test_get_next_line_case(const char *what, const char *data,
                                     size_t len)
 {
@@ -132,7 +121,6 @@ static void test_get_next_line_case(const char *what, const char *data,
     pair_close(&p);
 }
 
-// n bytes of varied, newline-free text, then '\n' if newline is set
 static char *make_line(size_t n, int newline)
 {
     char *s = malloc(n + 1);
@@ -148,7 +136,6 @@ static char *make_line(size_t n, int newline)
 
 static void test_line_lengths(void)
 {
-    // shorter than, equal to and longer than the 4096-byte read buffer
     const size_t lengths[] = {1,    100,  4095, 4096, 4097,
                               8191, 8192, 8193, 20000};
     size_t total = 0;
@@ -166,7 +153,6 @@ static void test_line_lengths(void)
             kit_test_failures++;
             break;
         }
-        // the line alone, with and without '\n', and appended to the rest
         snprintf(what, sizeof what, "one %zu-byte line", lengths[i]);
         test_get_next_line_case(what, line, lengths[i] + 1);
         snprintf(what, sizeof what, "one %zu-byte line, no newline",
@@ -181,15 +167,12 @@ static void test_line_lengths(void)
                             total - 1);
     free(data);
 
-    // one 1 MB line
     char *big = make_line(1 << 20, 1);
     if (big != NULL) {
         test_get_next_line_case("a 1 MB line", big, (1 << 20) + 1);
     }
     free(big);
 
-    // 100,000 short lines (0 to 7 bytes): many calls per read() at the
-    // usual sizes, many read() calls per line at size 1
     size_t many_len = 0;
     char *many = malloc(100000 * 8);
     if (many != NULL) {
@@ -203,8 +186,6 @@ static void test_line_lengths(void)
     free(many);
 }
 
-// text of `lines` lines whose lengths (0 to ~9000 bytes) vary with seed, so
-// reads end mid-line and leave bytes saved; *len gets its size
 static char *make_text(unsigned int seed, size_t lines, size_t *len)
 {
     char *text = malloc(lines * 9001);
@@ -222,8 +203,6 @@ static char *make_text(unsigned int seed, size_t lines, size_t *len)
     return text;
 }
 
-// three files read in turn (A, B, C, A, ...), and the same three with A
-// read to EOF first, each compared with its own getline copy
 static void test_interleaved(void)
 {
     const char *names[] = {"interleaved A", "interleaved B", "interleaved C"};
@@ -257,7 +236,6 @@ static void test_interleaved(void)
         free(text[i]);
 }
 
-// compare one returned line with expected (len bytes), then free it
 static void check_line(char *got, const char *expected, size_t len)
 {
     if (expected == NULL) {
@@ -290,7 +268,6 @@ int main(void)
     test_get_next_line_case("'\\0' bytes, no final newline", "\0\0\nx\0", 5);
     test_line_lengths();
 
-    // spot checks
     int a;
     int b;
     if (open_twice("chant\nerelle", 12, &a, &b) == 0) {
@@ -301,8 +278,6 @@ int main(void)
         close(b);
     }
 
-    // reads as little as possible: with the write end of a pipe still open,
-    // a read() past the first '\n' would block (the test timeout catches it)
     int p[2];
     if (pipe(p) == 0) {
         write_all(p[1], "one\n", 4);
@@ -315,7 +290,6 @@ int main(void)
         close(p[0]);
     }
 
-    // stdin: a pipe on fd 0
     int saved = dup(0);
     if (saved >= 0 && pipe(p) == 0) {
         write_all(p[1], "in\nput\n", 7);
@@ -329,7 +303,6 @@ int main(void)
         close(saved);
     }
 
-    // errors: NULL with errno set
     errno = 0;
     CHECK_INT(kit_get_next_line(-1) == NULL, 1);
     CHECK_INT(errno, EBADF);
@@ -347,8 +320,6 @@ int main(void)
         CHECK_INT(errno, EISDIR);
         close(dir);
     }
-    // a read error after saved bytes returns NULL, never the partial line:
-    // "bc" is saved for the fd, then read() fails on the closed fd
     if (pipe(p) == 0) {
         write_all(p[1], "a\nbc", 4);
         close(p[1]);
@@ -358,7 +329,6 @@ int main(void)
         CHECK_INT(kit_get_next_line(p[0]) == NULL, 1);
         CHECK_INT(errno, EBADF);
     }
-    // a normal EOF leaves errno alone, whatever it was
     if (open_twice("last", 4, &a, &b) == 0) {
         check_line(kit_get_next_line(a), "last", 4);
         errno = 0;
@@ -374,8 +344,6 @@ int main(void)
     // kit_get_next_line_reset
     test_interleaved();
 
-    // fd reuse: after reset and close, a new file on the same fd number
-    // starts with its own first line, not the old file's saved bytes
     int x;
     int y;
     if (open_twice("x1\nx2\nx3\n", 9, &x, &b) == 0) {
@@ -393,8 +361,6 @@ int main(void)
         }
     }
 
-    // reset all: three half-read files leave nothing behind (the sanitizer
-    // build's leak check)
     int half[3];
     int other[3];
     for (int i = 0; i < 3; i++)
@@ -408,7 +374,6 @@ int main(void)
         if (half[i] >= 0)
             close(half[i]);
 
-    // no-op: resetting fds with nothing saved leaves a half-read fd alone
     if (open_twice("n1\nn2\n", 6, &a, &b) == 0) {
         check_line(kit_get_next_line(a), "n1\n", 3);
         kit_get_next_line_reset(b);
@@ -419,9 +384,6 @@ int main(void)
         close(b);
     }
 
-    // after a reset, reading continues from the read() position: the next
-    // line starts at the fd's offset, so bytes that were read into the saved
-    // state are gone (at the default size, all of them; at size 1, none)
     const char *cont = "one\ntwo\nthree\n";
     if (open_twice(cont, 14, &a, &b) == 0) {
         check_line(kit_get_next_line(a), "one\n", 4);

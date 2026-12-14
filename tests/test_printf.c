@@ -13,7 +13,6 @@
 
 #define LONG_LEN 5000
 
-// read everything written to f's fd, from the start, into a malloc'd buffer
 static char *read_back(FILE *f, size_t *len)
 {
     int fd = fileno(f);
@@ -36,7 +35,6 @@ static char *read_back(FILE *f, size_t *len)
     return buf;
 }
 
-// compare what libc and kit wrote to their temp files, and their return values
 static void compare_output(FILE *lf, FILE *kf, int lret, int kret,
                            const char *what)
 {
@@ -61,8 +59,6 @@ static void compare_output(FILE *lf, FILE *kf, int lret, int kret,
     free(k);
 }
 
-// run libc dprintf and kit_dprintf with the same arguments and compare them;
-// only __VA_ARGS__, since C11 needs at least one argument for a "..."
 #define CHECK_PRINTF(...)                                                      \
     do {                                                                       \
         FILE *lf_ = tmpfile();                                                 \
@@ -80,8 +76,6 @@ static void compare_output(FILE *lf, FILE *kf, int lret, int kret,
             fclose(kf_);                                                       \
     } while (0)
 
-// run kit_vdprintf on a temp file and check the bytes and the return value
-// against hand-written expectations (for behaviour libc leaves undefined)
 static void check_kit(const char *expected, size_t expected_len,
                       int expected_ret, const char *fmt, ...)
 {
@@ -109,16 +103,6 @@ static void check_kit(const char *expected, size_t expected_len,
     free(out);
 }
 
-// The combination generator: every format is "%" flags width precision conv,
-// built from the tables below and compared with libc for every value of the
-// conversion's argument type. Later issues extend the tables: more flags in a
-// conversion's row, and own loops (length, *) in run_generator.
-//
-// It runs tens of thousands of cases, so each case must be cheap: libc's
-// output goes to memory with snprintf (the same formatting code as dprintf),
-// and kit's is appended to one temp file and read back with one pread. The
-// value lists are short (zero, small positive and negative, the extremes);
-// the sections in main() test the full value lists without flags.
 typedef enum { ARG_INT, ARG_UINT, ARG_STR, ARG_PTR } arg_kind;
 
 static const int gen_ints[] = {0, 7, -42, 'A', INT_MIN, INT_MAX};
@@ -128,12 +112,11 @@ static const char *const gen_strs[] = {"", "a", "chant", "chanterelle",
 static char gen_array[4];
 static const void *const gen_ptrs[] = {gen_array, gen_array + 3, "literal"};
 
-// each conversion with its argument type and the flags that apply to it
 static const struct gen_conv {
     char conv;
     arg_kind kind;
     const char *flags;
-    int precision; // 1 if a precision applies (compared with libc)
+    int precision;
 } gen_convs[] = {
     {'c', ARG_INT, "-", 0},    {'s', ARG_STR, "-", 1},
     {'p', ARG_PTR, "-", 0},    {'d', ARG_INT, "-0+ ", 1},
@@ -144,7 +127,6 @@ static const struct gen_conv {
 static const char *const gen_widths[] = {"",  "0",  "1",  "2",  "3",    "5",
                                          "8", "11", "14", "20", "10000"};
 
-// none, a bare ".", and digit counts below, equal to and above the values'
 static const char *const gen_precisions[] = {"",   ".",  ".0", ".1",  ".2",
                                              ".3", ".5", ".8", ".11", ".20"};
 
@@ -170,14 +152,11 @@ static size_t gen_values(arg_kind kind)
     }
 }
 
-// compare libc's output (in gen_expected) with what kit appended to gen_kit
 static void gen_compare(const char *fmt, int lret, int kret)
 {
     int kfd = fileno(gen_kit);
     ssize_t got = -1;
 
-    // ask for one byte more than libc wrote: getting exactly lret bytes also
-    // proves kit wrote no extra ones, with no lseek per case
     if (lret >= 0 && lret < GEN_BUF)
         got = pread(kfd, gen_actual, (size_t)lret + 1, gen_offset);
     if (lret < 0 || lret >= GEN_BUF || kret != lret || got != lret ||
@@ -187,7 +166,6 @@ static void gen_compare(const char *fmt, int lret, int kret)
                 "returned %d (read %zd bytes)\n",
                 fmt, lret, kret, got);
         kit_test_failures++;
-        // skip whatever kit wrote, so the next case starts clean
         gen_offset = lseek(kfd, 0, SEEK_END);
     } else
         gen_offset += lret;
@@ -220,11 +198,6 @@ static void gen_case(const char *fmt, arg_kind kind, size_t v)
     gen_compare(fmt, lret, kret);
 }
 
-// Length modifiers get their own, smaller loop: they only change how the
-// argument is read, so each one runs with every flag subset but only a few
-// widths and precisions, over the boundary values of its types. The value is
-// passed with the type the modifier names (hh and h take an int, also one
-// outside the smaller type's range).
 typedef enum {
     T_INT,
     T_LONG,
@@ -251,8 +224,6 @@ static const intmax_t gen_intmax[] = {0, 1, -1, INTMAX_MIN, INTMAX_MAX};
 static const uintmax_t gen_uintmax[] = {0, 1, (uintmax_t)INTMAX_MAX + 1,
                                         UINTMAX_MAX};
 
-// each modifier with the types and values for d i (signed) and u x X
-// (unsigned); an unsigned list of NULL reuses the signed one (hh h t)
 static const struct gen_length {
     const char *mod;
     gen_type stype;
@@ -266,7 +237,6 @@ static const struct gen_length {
     {"h", T_INT, gen_h, COUNT(gen_h), T_INT, NULL, 0},
     {"l", T_LONG, gen_l, COUNT(gen_l), T_ULONG, gen_ul, COUNT(gen_ul)},
     {"ll", T_LLONG, gen_ll, COUNT(gen_ll), T_ULLONG, gen_ull, COUNT(gen_ull)},
-    // C11 has no signed size_t: ptrdiff_t, as in the library
     {"z", T_PTRDIFF, gen_ptrdiff, COUNT(gen_ptrdiff), T_SIZE, gen_size,
      COUNT(gen_size)},
     {"j", T_INTMAX, gen_intmax, COUNT(gen_intmax), T_UINTMAX, gen_uintmax,
@@ -277,7 +247,6 @@ static const struct gen_length {
 static const char *const gen_len_widths[] = {"", "25"};
 static const char *const gen_len_precisions[] = {"", ".0", ".25"};
 
-// run one length case: s for the signed types, u for the unsigned ones
 static void gen_length_case(const char *fmt, gen_type type, intmax_t s,
                             uintmax_t u)
 {
@@ -326,7 +295,6 @@ static void gen_length_case(const char *fmt, gen_type type, intmax_t s,
     gen_compare(fmt, lret, kret);
 }
 
-// the flags of mask's bits in all, as a string in out
 static void flag_subset(const char *all, unsigned int mask, char *out)
 {
     size_t f = 0;
@@ -337,8 +305,6 @@ static void flag_subset(const char *all, unsigned int mask, char *out)
     out[f] = '\0';
 }
 
-// every modifier with d i u x X, their flag subsets and the short width and
-// precision lists
 static void run_length_generator(void)
 {
     char flags[8];
@@ -373,19 +339,15 @@ static void run_length_generator(void)
     }
 }
 
-// * gets its own loop too: every conversion and flag subset, with the width,
-// the precision or both taken from int arguments, negative ones included
 static const int gen_star_widths[] = {0, 3, -3, 12, -12};
 static const int gen_star_precisions[] = {-1, 0, 2, 12, -7};
 
-// call snprintf and kit_dprintf with the same arguments
 #define GEN_CALL(...)                                                          \
     do {                                                                       \
         lret = snprintf(gen_expected, GEN_BUF, fmt, __VA_ARGS__);              \
         kret = kit_dprintf(kfd, fmt, __VA_ARGS__);                             \
     } while (0)
 
-// run one * case: nstar int arguments (a, then b) before the value
 static void gen_star_case(const char *fmt, arg_kind kind, size_t v, int nstar,
                           int a, int b)
 {
@@ -422,7 +384,6 @@ static void gen_star_case(const char *fmt, arg_kind kind, size_t v, int nstar,
     gen_compare(fmt, lret, kret);
 }
 
-// the spec shapes "*", ".*" and "*.*" for one conversion and flag string
 static void run_star_shapes(const struct gen_conv *conv, const char *flags)
 {
     char fmt[64];
@@ -472,7 +433,6 @@ static void run_generator(void)
     for (size_t c = 0; c < COUNT(gen_convs); c++) {
         const struct gen_conv *conv = &gen_convs[c];
 
-        // every subset of the conversion's flags
         for (unsigned int mask = 0; mask < (1u << strlen(conv->flags));
              mask++) {
             flag_subset(conv->flags, mask, flags);
@@ -494,9 +454,6 @@ static void run_generator(void)
 
 int main(void)
 {
-    // plain text. A non-literal format needs an argument: GCC warns about a
-    // literal "" (-Wformat-zero-length) and about a non-literal format with
-    // no arguments (-Wformat-security); libc and kit ignore the extra 0.
     const char *empty = "";
     char long_text[LONG_LEN + 1];
     for (size_t i = 0; i < LONG_LEN; i++)
@@ -509,19 +466,16 @@ int main(void)
     CHECK_PRINTF("\xff\xfe high bytes");
     CHECK_PRINTF(long_text, 0);
 
-    // %%
     CHECK_PRINTF("%%");
     CHECK_PRINTF("100%% sure");
     CHECK_PRINTF("%%%%%%");
 
-    // %c, including '\0' and values outside 0-255
     for (int c = -1; c <= 511; c++) {
         CHECK_PRINTF("%c", c);
         CHECK_PRINTF("[%c]", c);
     }
     CHECK_PRINTF("%c%c%c", 'a', 0, 'b');
 
-    // %s
     CHECK_PRINTF("%s", "");
     CHECK_PRINTF("%s", "a");
     CHECK_PRINTF("[%s]", "chanterelle");
@@ -529,7 +483,6 @@ int main(void)
     CHECK_PRINTF("%s", long_text);
     CHECK_PRINTF("%s%s", "", "");
 
-    // %d and %i: edges, powers of ten and their neighbours, a spread
     const int ints[] = {0,    1,       -1,          9,           -9,
                         10,   -10,     99,          -99,         100,
                         -100, INT_MIN, INT_MIN + 1, INT_MAX - 1, INT_MAX};
@@ -549,7 +502,6 @@ int main(void)
         CHECK_PRINTF("%i", (int)v);
     }
 
-    // %u, including negative ints, which libc converts to unsigned int
     const unsigned int uns[] = {0,
                                 1,
                                 9,
@@ -575,7 +527,6 @@ int main(void)
     check_kit("4294967295", 10, 10, "%u", UINT_MAX);
     check_kit("4294967295", 10, 10, "%u", -1);
 
-    // %x and %X: edges, powers of 16 and their neighbours, a spread
     const unsigned int hexes[] = {
         0, 1, 9, 10, 15, 16, 255, 256, (unsigned int)INT_MAX, UINT_MAX};
     for (size_t i = 0; i < sizeof hexes / sizeof hexes[0]; i++) {
@@ -593,7 +544,6 @@ int main(void)
         CHECK_PRINTF("%X", (unsigned int)v);
     }
 
-    // %p: stack, heap, a string literal, and offsets into an array
     int on_stack = 0;
     char array[16];
     void *block = malloc(32);
@@ -610,16 +560,13 @@ int main(void)
     check_kit("FF", 2, 2, "%X", 255u);
     check_kit("0", 1, 1, "%x", 0u);
     check_kit("ffffffff", 8, 8, "%x", UINT_MAX);
-    // decided: NULL prints glibc's "(nil)" (macOS libc prints "0x0")
     check_kit("(nil)", 5, 5, "%p", (void *)NULL);
     check_kit("[(nil)]", 7, 7, "[%p]", (void *)NULL);
 
-    // several conversions in one format
     CHECK_PRINTF("%s has %c%c and is 100%% %s", "chanterelle", 'e', 'r',
                  "yellow");
     CHECK_PRINTF("%c%s%%%c", 'x', long_text, 'y');
 
-    // spot checks, including the decided (undefined in C) cases
     check_kit("x", 1, 1, "%c", 'x');
     check_kit("\0", 1, 1, "%c", 0);
     check_kit("[chanterelle]", 13, 13, "[%s]", "chanterelle");
@@ -630,28 +577,21 @@ int main(void)
     check_kit("abc", 3, 3, "abc%");
     check_kit("", 0, 0, "%");
 
-    // width and the - flag: every combination, compared with libc
     run_generator();
 
     check_kit("[   42]", 7, 7, "[%5d]", 42);
     check_kit("[42   ]", 7, 7, "[%-5d]", 42);
     check_kit("[  ab]", 6, 6, "[%4s]", "ab");
     check_kit("[ab  ]", 6, 6, "[%--4s]", "ab");
-    // decided: width on %% is ignored; NULL text pads like any other text
     check_kit("[%]", 3, 3, "[%5%]");
     check_kit("[%]", 3, 3, "[%-5%]");
     check_kit("[  (null)]", 10, 10, "[%8s]", (char *)NULL);
     check_kit("[(null)  ]", 10, 10, "[%-8s]", (char *)NULL);
     check_kit("[   (nil)]", 10, 10, "[%8p]", (void *)NULL);
     check_kit("[(nil)   ]", 10, 10, "[%-8p]", (void *)NULL);
-    // an unknown conversion prints its whole spec as-is, like glibc
     check_kit("[%-5y]", 6, 6, "[%-5y]");
     check_kit("ab", 2, 2, "ab%-5");
 
-    // a width past INT_MAX, or a field that would pass INT_MAX in total,
-    // fails with EOVERFLOW before writing the field
-    // (volatile formats: the compiler can't see through them to the literal,
-    // which it rejects as an overflow)
     const char *volatile width_over = "%2147483648d";
     const char *volatile width_huge = "%99999999999999999999d";
     const char *volatile width_total = "x%2147483647d";
@@ -669,26 +609,21 @@ int main(void)
         fclose(big);
     }
 
-    // precision
     check_kit("007", 3, 3, "%.3d", 7);
     check_kit("ch", 2, 2, "%.2s", "chanterelle");
     check_kit("", 0, 0, "%.0d", 0);
     check_kit("[     ]", 7, 7, "[%5.0d]", 0);
     check_kit("-0042", 5, 5, "%.4d", -42);
     check_kit("000ff", 5, 5, "%.5x", 255u);
-    // decided: NULL with a precision follows glibc, "(null)" only from 6 on
     check_kit("(null)", 6, 6, "%.6s", (char *)NULL);
     check_kit("(null)", 6, 6, "%.10s", (char *)NULL);
     check_kit("", 0, 0, "%.5s", (char *)NULL);
     check_kit("[   ]", 5, 5, "[%3.0s]", (char *)NULL);
-    // decided: precision is ignored for %c, %p and %%
     check_kit("a", 1, 1, "%.3c", 'a');
     check_kit("0x1234", 6, 6, "%.10p", (void *)0x1234);
     check_kit("(nil)", 5, 5, "%.10p", (void *)NULL);
     check_kit("%", 1, 1, "%.3%");
 
-    // exact-size heap buffer without '\0': ASan proves nothing past the
-    // precision is read
     char *abcd = malloc(4);
     if (abcd != NULL) {
         memcpy(abcd, "abcd", 4);
@@ -698,9 +633,6 @@ int main(void)
     }
     free(abcd);
 
-    // a precision past INT_MAX, or zeros that would pass INT_MAX in total
-    // (volatile formats: the compiler can't see through them to the literal,
-    // which it rejects as an overflow)
     const char *volatile prec_over = "%.2147483648d";
     const char *volatile prec_huge = "%.99999999999999999999s";
     const char *volatile prec_total = "x%.2147483647d";
@@ -718,27 +650,21 @@ int main(void)
         fclose(prec);
     }
 
-    // the 0 flag
     check_kit("00042", 5, 5, "%05d", 42);
     check_kit("-0042", 5, 5, "%05d", -42);
     check_kit("42   ", 5, 5, "%-05d", 42);
     check_kit("  042", 5, 5, "%05.3d", 42);
     check_kit("000ff", 5, 5, "%05x", 255u);
     check_kit("7", 1, 1, "%00d", 7);
-    // decided: 0 is ignored for c s p % (glibc zero-pads %p)
     check_kit("    a", 5, 5, "%05c", 'a');
     check_kit("   ab", 5, 5, "%05s", "ab");
     check_kit(" 0x12", 5, 5, "%05p", (void *)0x12);
     check_kit("(nil)", 5, 5, "%03p", (void *)NULL);
     check_kit("%", 1, 1, "%05%");
-    // zero padding past one write's buffer still goes after the sign
     CHECK_PRINTF("%01000d", -42);
-    // (a variable: compilers warn that libc ignores 0 with -, which is the
-    // point)
     const char *minus_zero = "%-01000d";
     CHECK_PRINTF(minus_zero, -42);
 
-    // the #, + and space flags
     check_kit("0xff", 4, 4, "%#x", 255u);
     check_kit("0", 1, 1, "%#x", 0u);
     check_kit("0x0000ff", 8, 8, "%#08x", 255u);
@@ -751,8 +677,6 @@ int main(void)
     check_kit("-5", 2, 2, "% d", -5);
     check_kit("+0005", 5, 5, "%+05d", 5);
     check_kit("+0", 2, 2, "%+i", 0);
-    // decided: # + and space are ignored for u c s p % (glibc prints %+p as
-    // +0x12)
     check_kit("7", 1, 1, "%+u", 7u);
     check_kit("7", 1, 1, "% u", 7u);
     check_kit("7", 1, 1, "%#u", 7u);
@@ -765,7 +689,6 @@ int main(void)
     check_kit("(nil)", 5, 5, "%+p", (void *)NULL);
     check_kit("%", 1, 1, "%+ #%");
 
-    // length modifiers
     check_kit("-128", 4, 4, "%hhd", SCHAR_MIN);
     check_kit("44", 2, 2, "%hhd", 300);
     check_kit("255", 3, 3, "%hhu", -1);
@@ -778,8 +701,6 @@ int main(void)
     check_kit("-7", 2, 2, "%td", (ptrdiff_t)-7);
     check_kit("FF", 2, 2, "%jX", (uintmax_t)255);
     check_kit("+0000000000005", 14, 14, "%+014ld", 5L);
-    // decided: l is ignored for c and s (no wide characters), and every
-    // modifier is ignored for p and %
     check_kit("a", 1, 1, "%lc", 'a');
     check_kit("ab", 2, 2, "%ls", "ab");
     check_kit("0x12", 4, 4, "%lp", (void *)0x12);
@@ -787,7 +708,6 @@ int main(void)
     check_kit("%", 1, 1, "%ll%");
     check_kit("%", 1, 1, "%z%");
 
-    // * width and precision
     check_kit("[   42]", 7, 7, "[%*d]", 5, 42);
     check_kit("[42   ]", 7, 7, "[%*d]", -5, 42);
     check_kit("ch", 2, 2, "%.*s", 2, "chanterelle");
@@ -796,14 +716,11 @@ int main(void)
     check_kit("7     |", 7, 7, "%0*d|", -6, 7);
     check_kit("", 0, 0, "%.*d", 0, 0);
     check_kit("[  x]", 5, 5, "[%*c]", 3, 'x');
-    // decided: an INT_MIN width has no positive int, so it overflows
-    // (volatile format: the compiler rejects the literal as an overflow)
     const char *volatile star_width = "%*d";
     errno = 0;
     CHECK_INT(kit_dprintf(-1, star_width, INT_MIN, 1), -1);
     CHECK_INT(errno, EOVERFLOW);
 
-    // write errors return -1
     errno = 0;
     CHECK_INT(kit_dprintf(-1, "abc"), -1);
     CHECK_INT(errno, EBADF);
@@ -815,7 +732,6 @@ int main(void)
         fclose(f);
     }
 
-    // exact-size heap string: ASan catches a read past its '\0'
     char *heap = malloc(12);
     if (heap != NULL) {
         memcpy(heap, "chanterelle", 12);
@@ -824,7 +740,7 @@ int main(void)
     }
     free(heap);
 
-    // kit_printf writes to fd 1: point fd 1 at a temp file for the check
+    // kit_printf
     FILE *out = tmpfile();
     int saved = dup(1);
     if (out != NULL && saved >= 0 && dup2(fileno(out), 1) == 1) {
