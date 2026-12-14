@@ -650,16 +650,21 @@ int main(void)
 
     // a width past INT_MAX, or a field that would pass INT_MAX in total,
     // fails with EOVERFLOW before writing the field
+    // (volatile formats: the compiler can't see through them to the literal,
+    // which it rejects as an overflow)
+    const char *volatile width_over = "%2147483648d";
+    const char *volatile width_huge = "%99999999999999999999d";
+    const char *volatile width_total = "x%2147483647d";
     FILE *big = tmpfile();
     if (big != NULL) {
         errno = 0;
-        CHECK_INT(kit_dprintf(fileno(big), "%2147483648d", 1), -1);
+        CHECK_INT(kit_dprintf(fileno(big), width_over, 1), -1);
         CHECK_INT(errno, EOVERFLOW);
         errno = 0;
-        CHECK_INT(kit_dprintf(fileno(big), "%99999999999999999999d", 1), -1);
+        CHECK_INT(kit_dprintf(fileno(big), width_huge, 1), -1);
         CHECK_INT(errno, EOVERFLOW);
         errno = 0;
-        CHECK_INT(kit_dprintf(fileno(big), "x%2147483647d", 1), -1);
+        CHECK_INT(kit_dprintf(fileno(big), width_total, 1), -1);
         CHECK_INT(errno, EOVERFLOW);
         fclose(big);
     }
@@ -694,17 +699,21 @@ int main(void)
     free(abcd);
 
     // a precision past INT_MAX, or zeros that would pass INT_MAX in total
+    // (volatile formats: the compiler can't see through them to the literal,
+    // which it rejects as an overflow)
+    const char *volatile prec_over = "%.2147483648d";
+    const char *volatile prec_huge = "%.99999999999999999999s";
+    const char *volatile prec_total = "x%.2147483647d";
     FILE *prec = tmpfile();
     if (prec != NULL) {
         errno = 0;
-        CHECK_INT(kit_dprintf(fileno(prec), "%.2147483648d", 1), -1);
+        CHECK_INT(kit_dprintf(fileno(prec), prec_over, 1), -1);
         CHECK_INT(errno, EOVERFLOW);
         errno = 0;
-        CHECK_INT(kit_dprintf(fileno(prec), "%.99999999999999999999s", "a"),
-                  -1);
+        CHECK_INT(kit_dprintf(fileno(prec), prec_huge, "a"), -1);
         CHECK_INT(errno, EOVERFLOW);
         errno = 0;
-        CHECK_INT(kit_dprintf(fileno(prec), "x%.2147483647d", 1), -1);
+        CHECK_INT(kit_dprintf(fileno(prec), prec_total, 1), -1);
         CHECK_INT(errno, EOVERFLOW);
         fclose(prec);
     }
@@ -788,8 +797,10 @@ int main(void)
     check_kit("", 0, 0, "%.*d", 0, 0);
     check_kit("[  x]", 5, 5, "[%*c]", 3, 'x');
     // decided: an INT_MIN width has no positive int, so it overflows
+    // (volatile format: the compiler rejects the literal as an overflow)
+    const char *volatile star_width = "%*d";
     errno = 0;
-    CHECK_INT(kit_dprintf(-1, "%*d", INT_MIN, 1), -1);
+    CHECK_INT(kit_dprintf(-1, star_width, INT_MIN, 1), -1);
     CHECK_INT(errno, EOVERFLOW);
 
     // write errors return -1
