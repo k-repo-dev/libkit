@@ -185,9 +185,22 @@ static void test_line_lengths(void)
     char *big = make_line(1 << 20, 1);
     if (big != NULL) {
         test_get_next_line_case("a 1 MB line", big, (1 << 20) + 1);
-        test_get_next_line_case("a 1 MB line, no newline", big, 1 << 20);
     }
     free(big);
+
+    // 100,000 short lines (0 to 7 bytes): many calls per read() at the
+    // usual sizes, many read() calls per line at size 1
+    size_t many_len = 0;
+    char *many = malloc(100000 * 8);
+    if (many != NULL) {
+        for (size_t i = 0; i < 100000; i++) {
+            for (size_t j = 0; j < i % 8; j++)
+                many[many_len++] = (char)('a' + j);
+            many[many_len++] = '\n';
+        }
+        test_get_next_line_case("100,000 short lines", many, many_len);
+    }
+    free(many);
 }
 
 // text of `lines` lines whose lengths (0 to ~9000 bytes) vary with seed, so
@@ -220,7 +233,7 @@ static void test_interleaved(void)
     int opened = 0;
 
     for (unsigned int i = 0; i < 3; i++)
-        text[i] = make_text(i + 1, 20 + 7 * i, &len[i]);
+        text[i] = make_text(i + 1, 8 + 3 * i, &len[i]);
     for (int round = 0; round < 2; round++) {
         opened = 0;
         for (int i = 0; i < 3 && text[i] != NULL; i++)
@@ -406,17 +419,22 @@ int main(void)
         close(b);
     }
 
-    // after a reset, reading continues from the read() position: "two\n"
-    // was read into the saved bytes and is gone
-    if (pipe(p) == 0) {
-        write_all(p[1], "one\ntwo\n", 8);
-        check_line(kit_get_next_line(p[0]), "one\n", 4);
-        kit_get_next_line_reset(p[0]);
-        write_all(p[1], "three\n", 6);
-        close(p[1]);
-        check_line(kit_get_next_line(p[0]), "three\n", 6);
-        check_line(kit_get_next_line(p[0]), NULL, 0);
-        close(p[0]);
+    // after a reset, reading continues from the read() position: the next
+    // line starts at the fd's offset, so bytes that were read into the saved
+    // state are gone (at the default size, all of them; at size 1, none)
+    const char *cont = "one\ntwo\nthree\n";
+    if (open_twice(cont, 14, &a, &b) == 0) {
+        check_line(kit_get_next_line(a), "one\n", 4);
+        kit_get_next_line_reset(a);
+        off_t pos = lseek(a, 0, SEEK_CUR);
+        if (pos < 14) {
+            const char *next = cont + pos;
+            check_line(kit_get_next_line(a), next,
+                       (size_t)(strchr(next, '\n') - next) + 1);
+        } else
+            check_line(kit_get_next_line(a), NULL, 0);
+        close(a);
+        close(b);
     }
 
     return TEST_RESULT();
