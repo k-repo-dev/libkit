@@ -20,6 +20,38 @@ static unsigned int flag_bit(char c)
     }
 }
 
+// the length modifier: hh h l ll z j t, or none
+static const char *parse_length(const char *format, kit_pf_spec *spec)
+{
+    switch (*format) {
+    case 'h':
+        if (format[1] == 'h') {
+            spec->length = KIT_PF_LEN_HH;
+            return format + 2;
+        }
+        spec->length = KIT_PF_LEN_H;
+        return format + 1;
+    case 'l':
+        if (format[1] == 'l') {
+            spec->length = KIT_PF_LEN_LL;
+            return format + 2;
+        }
+        spec->length = KIT_PF_LEN_L;
+        return format + 1;
+    case 'z':
+        spec->length = KIT_PF_LEN_Z;
+        return format + 1;
+    case 'j':
+        spec->length = KIT_PF_LEN_J;
+        return format + 1;
+    case 't':
+        spec->length = KIT_PF_LEN_T;
+        return format + 1;
+    default:
+        return format;
+    }
+}
+
 const char *kit_pf_parse(const char *format, kit_pf_spec *spec)
 {
     long long width = 0;
@@ -56,6 +88,7 @@ const char *kit_pf_parse(const char *format, kit_pf_spec *spec)
             return NULL;
         spec->precision = (int)precision;
     }
+    format = parse_length(format, spec);
     spec->conv = *format;
     if (*format != '\0')
         format++;

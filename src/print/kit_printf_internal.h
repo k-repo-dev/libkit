@@ -4,6 +4,7 @@
 // Private to the library: shared by kit_vdprintf and its helpers.
 #include <stdarg.h>
 #include <stddef.h>
+#include <stdint.h>
 
 // flag bits in kit_pf_spec.flags
 #define KIT_PF_MINUS 0x01
@@ -64,8 +65,7 @@ void kit_pf_convert(kit_pf_out *out, const kit_pf_spec *spec, va_list *ap,
 
 // print prefix (e.g. "-" or "0x"), then value in base using digits[0..base-1]:
 // the number code shared by d i u x X p
-void kit_pf_number(kit_pf_out *out, const kit_pf_spec *spec,
-                   unsigned long long value, const char *prefix,
-                   unsigned int base, const char *digits);
+void kit_pf_number(kit_pf_out *out, const kit_pf_spec *spec, uintmax_t value,
+                   const char *prefix, unsigned int base, const char *digits);
 
 #endif
