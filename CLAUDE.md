@@ -51,7 +51,8 @@ change small, easy to review, and in the style already here.
 - Add the file to `src/CMakeLists.txt` under its `#<module>` comment.
 - Add tests to `tests/test_<module>.c`. A new module gets a new test file plus
   `kit_add_test(test_<module>)` in `tests/CMakeLists.txt`.
-- Modules: ascii, memory, string, list, print.
+- Modules: ascii, memory, string, list, print, io (reading from file descriptors:
+  get_next_line now, other file reading later).
   Don't create a new module unasked: number/string conversions (atoi, itoa) go in string,
   allocation (calloc) in memory. Ask if a function fits none of them.
 

@@ -9,6 +9,10 @@ target_sources(kit PRIVATE
     ascii/kit_tolower.c
     ascii/kit_ctype_table.c
 
+    #io
+    io/kit_get_next_line.c
+    io/kit_gnl_internal.c
+
     #list
     list/kit_lstnew.c
     list/kit_lstadd_front.c
