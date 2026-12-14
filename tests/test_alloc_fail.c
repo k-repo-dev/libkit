@@ -1,11 +1,16 @@
+#define _XOPEN_SOURCE 700
+
+#include "kit/io.h"
 #include "kit/list.h"
 #include "kit/memory.h"
 #include "kit/string.h"
 #include "kit_test.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 // This test links kit_alloc_fail, a copy of libkit built with
 // malloc=kit_test_malloc (see tests/CMakeLists.txt), so every libkit
@@ -52,6 +57,75 @@ static void del_free(void *content)
 {
     del_calls++;
     free(content);
+}
+
+// write data to an unlinked temp file and return an fd reading it from the
+// start, or -1
+static int gnl_file(const char *data, size_t len)
+{
+    char path[] = "/tmp/kit_test_alloc_XXXXXX";
+    int fd = mkstemp(path);
+    int rd;
+
+    if (fd < 0)
+        return -1;
+    if (write(fd, data, len) != (ssize_t)len) {
+        close(fd);
+        return -1;
+    }
+    close(fd);
+    rd = open(path, O_RDONLY);
+    unlink(path);
+    return rd;
+}
+
+// read fd to EOF or to the first NULL; returns the lines read before it, and
+// whether the first one was first
+static size_t gnl_read_all(int fd, const char *first, int *first_ok)
+{
+    size_t lines = 0;
+    char *line;
+
+    *first_ok = 0;
+    while ((line = kit_get_next_line(fd)) != NULL) {
+        if (lines == 0)
+            *first_ok = strcmp(line, first) == 0;
+        lines++;
+        free(line);
+    }
+    return lines;
+}
+
+static void test_gnl_failures(const char *data, size_t len)
+{
+    int fd = gnl_file(data, len);
+    size_t mallocs;
+    size_t lines;
+    int first_ok;
+
+    fail_nth(0);
+    lines = gnl_read_all(fd, "one\n", &first_ok);
+    mallocs = malloc_calls;
+    close(fd);
+    CHECK_INT(lines, 6);
+    CHECK_INT(first_ok, 1);
+    for (size_t n = 1; n <= mallocs; n++) {
+        fd = gnl_file(data, len);
+        fail_nth(n);
+        errno = 0;
+        size_t got = gnl_read_all(fd, "one\n", &first_ok);
+        CHECK_INT(errno, ENOMEM);
+        CHECK_INT(malloc_calls, n);
+        CHECK_INT(got <= lines, 1);
+        close(fd);
+        // the failure dropped the fd's state: a new file on the same fd
+        // number starts with its own first line
+        fail_nth(0);
+        fd = gnl_file(data, len);
+        CHECK_INT(gnl_read_all(fd, "one\n", &first_ok), (long long)lines);
+        CHECK_INT(first_ok, 1);
+        close(fd);
+    }
 }
 
 int main(void)
@@ -128,6 +202,36 @@ int main(void)
         free(source);
         source = next;
     }
+
+    // kit_get_next_line: read a 6-line file, with lines shorter and longer
+    // than the read buffer, failing each malloc in turn. The call that hits
+    // the failure returns NULL with ENOMEM and frees the fd's saved state
+    // (leak check in the sanitizer build), with no malloc after it.
+    size_t gnl_len = 3 * 5000 + 20;
+    char *gnl_data = malloc(gnl_len);
+    if (gnl_data != NULL) {
+        memset(gnl_data, 'x', gnl_len);
+        memcpy(gnl_data, "one\ntwo\n", 8);
+        gnl_data[5000] = '\n';
+        gnl_data[5003] = '\n';
+        gnl_data[gnl_len - 6] = '\n';
+        test_gnl_failures(gnl_data, gnl_len);
+    }
+    free(gnl_data);
+
+    // a 1 MB line grows by doubling: a few dozen mallocs, not one per read
+    gnl_len = (size_t)1 << 20;
+    gnl_data = malloc(gnl_len);
+    if (gnl_data != NULL) {
+        memset(gnl_data, 'x', gnl_len);
+        int fd = gnl_file(gnl_data, gnl_len);
+        int first_ok;
+        fail_nth(0);
+        CHECK_INT(gnl_read_all(fd, "", &first_ok), 1);
+        CHECK_INT(malloc_calls < 40, 1);
+        close(fd);
+    }
+    free(gnl_data);
 
     return TEST_RESULT();
 }
