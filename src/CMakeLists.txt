@@ -11,6 +11,7 @@ target_sources(kit PRIVATE
 
     #io
     io/kit_get_next_line.c
+    io/kit_get_next_line_reset.c
     io/kit_gnl_internal.c
 
     #list

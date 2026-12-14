@@ -5,15 +5,13 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-// the one static variable: each fd's leftover bytes
-static kit_gnl_node *head;
-
 // move fd's leftover up to and including its first '\n' (or all of it) into
 // line; returns 1 if that ended the line, 0 if more must be read, -1 if
 // malloc failed (the leftover is dropped then)
 static int from_leftover(int fd, kit_gnl_line *line)
 {
-    kit_gnl_node *node = kit_gnl_find(head, fd);
+    kit_gnl_node **head = kit_gnl_state();
+    kit_gnl_node *node = kit_gnl_find(*head, fd);
     const char *start;
     const char *nl;
     size_t take;
@@ -24,13 +22,13 @@ static int from_leftover(int fd, kit_gnl_line *line)
     nl = kit_memchr(start, '\n', node->len);
     take = nl != NULL ? (size_t)(nl - start) + 1 : node->len;
     if (!kit_gnl_append(line, start, take)) {
-        kit_gnl_drop(&head, fd);
+        kit_gnl_drop(head, fd);
         return -1;
     }
     node->start += take;
     node->len -= take;
     if (node->len == 0)
-        kit_gnl_drop(&head, fd);
+        kit_gnl_drop(head, fd);
     return nl != NULL;
 }
 
@@ -38,6 +36,7 @@ static int from_leftover(int fd, kit_gnl_line *line)
 // returns 0, or -1 with errno from read() or ENOMEM
 static int read_rest(int fd, kit_gnl_line *line)
 {
+    kit_gnl_node **head = kit_gnl_state();
     char *buf = malloc(KIT_GNL_BUFFER_SIZE);
     ssize_t n;
     int err = 0;
@@ -53,7 +52,7 @@ static int read_rest(int fd, kit_gnl_line *line)
 
         if (!kit_gnl_append(line, buf, take) ||
             (take < (size_t)n &&
-             !kit_gnl_keep(&head, fd, buf + take, (size_t)n - take))) {
+             !kit_gnl_keep(head, fd, buf + take, (size_t)n - take))) {
             err = ENOMEM;
             break;
         }

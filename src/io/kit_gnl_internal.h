@@ -26,6 +26,9 @@ typedef struct kit_gnl_line {
     size_t cap;
 } kit_gnl_line;
 
+// the head of the list of saved leftovers, shared by kit_get_next_line and
+// kit_get_next_line_reset
+kit_gnl_node **kit_gnl_state(void);
 // fd's node in the list, or NULL
 kit_gnl_node *kit_gnl_find(kit_gnl_node *head, int fd);
 // unlink and free fd's node, if it has one

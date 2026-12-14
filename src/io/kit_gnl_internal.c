@@ -3,6 +3,14 @@
 #include <errno.h>
 #include <stdlib.h>
 
+kit_gnl_node **kit_gnl_state(void)
+{
+    // the one static variable: each fd's leftover bytes
+    static kit_gnl_node *head;
+
+    return &head;
+}
+
 kit_gnl_node *kit_gnl_find(kit_gnl_node *head, int fd)
 {
     while (head != NULL && head->fd != fd)

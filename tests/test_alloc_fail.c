@@ -128,6 +128,69 @@ static void test_gnl_failures(const char *data, size_t len)
     }
 }
 
+// one fd read with kit_get_next_line, checked against the file's data
+typedef struct gnl_reader {
+    int fd;
+    const char *data;
+    size_t len;
+    size_t off; // bytes matched so far
+    int done;
+} gnl_reader;
+
+// read r's next line and check it; returns 0 on NULL with errno = ENOMEM,
+// else 1 (marking r done at EOF)
+static int gnl_step(gnl_reader *r)
+{
+    char *line;
+
+    errno = 0;
+    line = kit_get_next_line(r->fd);
+    if (line == NULL) {
+        r->done = 1;
+        if (errno == ENOMEM)
+            return 0;
+        CHECK_INT(r->off, (long long)r->len);
+        return 1;
+    }
+    size_t n = strlen(line);
+    if (n > r->len - r->off || memcmp(line, r->data + r->off, n) != 0) {
+        fprintf(stderr, "kit_get_next_line mismatch at byte %zu\n", r->off);
+        kit_test_failures++;
+        r->done = 1;
+    }
+    r->off += n;
+    free(line);
+    return 1;
+}
+
+// two files read in turn while the nth malloc fails: that call gives NULL
+// with ENOMEM, and the other fd's saved bytes survive, so it still reads
+// to EOF with every line right; returns the mallocs used with no failure
+static size_t gnl_interleaved(size_t n, const char *a, const char *b,
+                              size_t len)
+{
+    gnl_reader r[2] = {{gnl_file(a, len), a, len, 0, 0},
+                       {gnl_file(b, len), b, len, 0, 0}};
+    int failed = 0;
+    size_t mallocs;
+
+    fail_nth(n);
+    while (!r[0].done || !r[1].done)
+        for (int i = 0; i < 2; i++)
+            if (!r[i].done && !gnl_step(&r[i])) {
+                CHECK_INT(malloc_calls, (long long)n);
+                failed++;
+                fail_nth(0);
+            }
+    mallocs = malloc_calls;
+    CHECK_INT(failed, n != 0);
+    for (int i = 0; i < 2; i++) {
+        kit_get_next_line_reset(r[i].fd);
+        close(r[i].fd);
+    }
+    return mallocs;
+}
+
 int main(void)
 {
     // kit_calloc and kit_strdup: NULL and errno = ENOMEM
@@ -218,6 +281,23 @@ int main(void)
         test_gnl_failures(gnl_data, gnl_len);
     }
     free(gnl_data);
+
+    // kit_get_next_line_reset: two fds read interleaved, failing each malloc
+    // in turn; the other fd's state survives the failure
+    size_t two_len = 4 * 5000;
+    char *two_a = malloc(two_len);
+    char *two_b = malloc(two_len);
+    if (two_a != NULL && two_b != NULL) {
+        for (size_t i = 0; i < two_len; i++) {
+            two_a[i] = i % 3001 == 3000 ? '\n' : 'a';
+            two_b[i] = i % 1777 == 1776 ? '\n' : 'b';
+        }
+        size_t two_mallocs = gnl_interleaved(0, two_a, two_b, two_len);
+        for (size_t n = 1; n <= two_mallocs; n++)
+            gnl_interleaved(n, two_a, two_b, two_len);
+    }
+    free(two_a);
+    free(two_b);
 
     // a 1 MB line grows by doubling: a few dozen mallocs, not one per read
     gnl_len = (size_t)1 << 20;
