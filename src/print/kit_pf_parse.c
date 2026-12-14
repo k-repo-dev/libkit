@@ -9,6 +9,12 @@ static unsigned int flag_bit(char c)
         return KIT_PF_MINUS;
     case '0':
         return KIT_PF_ZERO;
+    case '#':
+        return KIT_PF_HASH;
+    case '+':
+        return KIT_PF_PLUS;
+    case ' ':
+        return KIT_PF_SPACE;
     default:
         return 0;
     }
