@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Print src/ascii/kit_ctype_table.c, the flag table for the kit_is... functions.
-
-Run by hand after changing the flags, from the repository root:
-    python3 scripts/gen_ctype_table.py > src/ascii/kit_ctype_table.c
-"""
-
-# Bit names must match the defines in src/ascii/kit_ctype_table.h.
 FLAGS = [
     ("KIT_CT_UPPER", lambda c: ord("A") <= c <= ord("Z")),
     ("KIT_CT_LOWER", lambda c: ord("a") <= c <= ord("z")),
@@ -27,7 +20,6 @@ def main():
     print()
     print("// index c + 1, so EOF (-1) is index 0; entries not listed are 0")
     print("const unsigned char kit_ctype_table[257] = {")
-    # only 0-127 can have flags: EOF and 128-255 stay 0
     for c in range(128):
         names = [name for name, test in FLAGS if test(c)]
         if names:

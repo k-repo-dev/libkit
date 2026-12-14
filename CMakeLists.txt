@@ -17,8 +17,6 @@ if (KIT_FUZZ)
         message(FATAL_ERROR "KIT_FUZZ needs Clang with libFuzzer, but the C "
                             "compiler is ${CMAKE_C_COMPILER_ID}. Configure with CC=clang.")
     endif()
-    # ASan and UBSan for everything, so they check the kit_ functions too
-    # (coverage for the fuzzer is added to the kit target in fuzz/)
     add_compile_options(-fsanitize=address,undefined
                         -fno-sanitize-recover=all
                         -fno-omit-frame-pointer)
@@ -38,8 +36,6 @@ target_compile_options(kit PRIVATE -Wall -Wextra -Wpedantic -Werror -fno-builtin
 
 add_subdirectory(src)
 
-# Bytes kit_get_next_line asks of each read(). Only the io sources see it, so
-# the public headers stay the same for every size.
 set(KIT_GNL_BUFFER_SIZE 4096 CACHE STRING
     "Read size of kit_get_next_line, 1 to INT_MAX")
 get_target_property(KIT_IO_SOURCES kit SOURCES)

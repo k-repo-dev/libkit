@@ -1,26 +1,19 @@
 name: CI
 
-# One run per commit: PRs run on pull_request, main runs on push after a merge.
-# Docs-only changes start no run.
 on:
   push:
     branches: [main]
     paths-ignore: ['**.md', 'docs/**']
   pull_request:
-    # labeled: adding the macos label starts a run that includes macOS
     types: [opened, synchronize, reopened, labeled]
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
-# a newer commit on the same PR or branch cancels the older run
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # The four Linux builds in one job, one after another, so they bill one
-  # rounded-up minute instead of four. Steps after the first run even if an
-  # earlier one failed, so every build reports.
   linux:
     runs-on: ubuntu-24.04
     steps:
@@ -69,8 +62,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: ctest --test-dir build-shared --output-on-failure
 
-  # macOS minutes count 10x: run it after merging to main, on manual runs, and
-  # on a PR with the macos label
   macos:
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'macos')
     runs-on: macos-latest
@@ -96,8 +87,6 @@ jobs:
         run: clang-format-18 --dry-run --Werror $(git ls-files '*.c' '*.h' '*.cpp')
       - name: clang-tidy - configure
         if: ${{ !cancelled() }}
-        # Tests off: the kit_alloc_fail copy would list every src/ file twice
-        # in compile_commands.json, with malloc renamed.
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DKIT_BUILD_TESTS=OFF
       - name: Run clang-tidy
         if: ${{ !cancelled() }}

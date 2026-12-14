@@ -1,15 +1,12 @@
 build*/
 .cache/
 
-# Secrets & local config
 .env
 .env.*
 !.env.example
 
-# Editos & OS noise
 .vscode/
 .idea/
 .DS_Store/
 
-# Claude Code local settings
 .claude/settings.local.json

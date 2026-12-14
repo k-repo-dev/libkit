@@ -15,9 +15,6 @@ kit_add_test(test_list)
 kit_add_test(test_printf)
 kit_add_test(test_io)
 
-# A second, static copy of the library in which every malloc call goes to
-# kit_test_malloc (defined in test_alloc_fail.c), so that test can make
-# allocations fail on purpose. The real kit library is not changed.
 get_target_property(KIT_SOURCES kit SOURCES)
 add_library(kit_alloc_fail STATIC ${KIT_SOURCES})
 target_include_directories(kit_alloc_fail PUBLIC ${PROJECT_SOURCE_DIR}/include)
@@ -32,8 +29,6 @@ target_compile_options(test_alloc_fail PRIVATE -Wall -Wextra -Wpedantic -Werror)
 add_test(NAME test_alloc_fail COMMAND test_alloc_fail)
 set_tests_properties(test_alloc_fail PROPERTIES TIMEOUT 10)
 
-# test_io again against copies of the library built with other read sizes,
-# from one byte per read() to far more than any test file
 foreach(size 1 42 9999 10000000)
     add_library(kit_bs${size} STATIC ${KIT_SOURCES})
     target_include_directories(kit_bs${size} PUBLIC ${PROJECT_SOURCE_DIR}/include)
@@ -49,8 +44,6 @@ foreach(size 1 42 9999 10000000)
     set_tests_properties(test_io_bs${size} PROPERTIES TIMEOUT 10)
 endforeach()
 
-# C++ code must be able to include kit.h and link every module. Only this test
-# is C++; the library itself stays C.
 enable_language(CXX)
 add_executable(test_cpp_linkage test_cpp_linkage.cpp)
 target_link_libraries(test_cpp_linkage PRIVATE kit::kit)
