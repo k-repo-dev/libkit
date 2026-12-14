@@ -174,20 +174,23 @@ static size_t gen_values(arg_kind kind)
 static void gen_compare(const char *fmt, int lret, int kret)
 {
     int kfd = fileno(gen_kit);
-    off_t end = lseek(kfd, 0, SEEK_CUR);
     ssize_t got = -1;
 
-    if (end >= gen_offset && end - gen_offset <= GEN_BUF)
-        got = pread(kfd, gen_actual, (size_t)(end - gen_offset), gen_offset);
+    // ask for one byte more than libc wrote: getting exactly lret bytes also
+    // proves kit wrote no extra ones, with no lseek per case
+    if (lret >= 0 && lret < GEN_BUF)
+        got = pread(kfd, gen_actual, (size_t)lret + 1, gen_offset);
     if (lret < 0 || lret >= GEN_BUF || kret != lret || got != lret ||
         memcmp(gen_actual, gen_expected, (size_t)lret) != 0) {
         fprintf(stderr,
                 "kit_printf mismatch: fmt=\"%s\": libc returned %d, kit "
-                "returned %d (%zd bytes)\n",
+                "returned %d (read %zd bytes)\n",
                 fmt, lret, kret, got);
         kit_test_failures++;
-    }
-    gen_offset = end;
+        // skip whatever kit wrote, so the next case starts clean
+        gen_offset = lseek(kfd, 0, SEEK_END);
+    } else
+        gen_offset += lret;
 }
 
 static void gen_case(const char *fmt, arg_kind kind, size_t v)
