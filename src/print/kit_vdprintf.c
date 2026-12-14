@@ -19,7 +19,7 @@ int kit_vdprintf(int fd, const char *restrict format, va_list ap)
         if (*format == '%') {
             const char *start = format;
 
-            format = kit_pf_parse(format + 1, &spec);
+            format = kit_pf_parse(format + 1, &spec, &args);
             if (format == NULL) {
                 errno = EOVERFLOW;
                 out.failed = 1;
