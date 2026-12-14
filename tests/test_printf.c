@@ -112,7 +112,7 @@ static void check_kit(const char *expected, size_t expected_len,
 // The combination generator: every format is "%" flags width precision conv,
 // built from the tables below and compared with libc for every value of the
 // conversion's argument type. Later issues extend the tables: more flags in a
-// conversion's row, and new loops (length, *) in run_generator.
+// conversion's row, and own loops (length, *) in run_generator.
 //
 // It runs tens of thousands of cases, so each case must be cheap: libc's
 // output goes to memory with snprintf (the same formatting code as dprintf),
@@ -370,6 +370,91 @@ static void run_length_generator(void)
     }
 }
 
+// * gets its own loop too: every conversion and flag subset, with the width,
+// the precision or both taken from int arguments, negative ones included
+static const int gen_star_widths[] = {0, 3, -3, 12, -12};
+static const int gen_star_precisions[] = {-1, 0, 2, 12, -7};
+
+// call snprintf and kit_dprintf with the same arguments
+#define GEN_CALL(...)                                                          \
+    do {                                                                       \
+        lret = snprintf(gen_expected, GEN_BUF, fmt, __VA_ARGS__);              \
+        kret = kit_dprintf(kfd, fmt, __VA_ARGS__);                             \
+    } while (0)
+
+// run one * case: nstar int arguments (a, then b) before the value
+static void gen_star_case(const char *fmt, arg_kind kind, size_t v, int nstar,
+                          int a, int b)
+{
+    int kfd = fileno(gen_kit);
+    int lret;
+    int kret;
+
+    switch (kind) {
+    case ARG_INT:
+        if (nstar == 1)
+            GEN_CALL(a, gen_ints[v]);
+        else
+            GEN_CALL(a, b, gen_ints[v]);
+        break;
+    case ARG_UINT:
+        if (nstar == 1)
+            GEN_CALL(a, gen_uints[v]);
+        else
+            GEN_CALL(a, b, gen_uints[v]);
+        break;
+    case ARG_STR:
+        if (nstar == 1)
+            GEN_CALL(a, gen_strs[v]);
+        else
+            GEN_CALL(a, b, gen_strs[v]);
+        break;
+    default:
+        if (nstar == 1)
+            GEN_CALL(a, gen_ptrs[v]);
+        else
+            GEN_CALL(a, b, gen_ptrs[v]);
+        break;
+    }
+    gen_compare(fmt, lret, kret);
+}
+
+// the spec shapes "*", ".*" and "*.*" for one conversion and flag string
+static void run_star_shapes(const struct gen_conv *conv, const char *flags)
+{
+    char fmt[64];
+    size_t nw = COUNT(gen_star_widths);
+    size_t np = COUNT(gen_star_precisions);
+
+    for (size_t v = 0; v < gen_values(conv->kind); v++) {
+        snprintf(fmt, sizeof fmt, "%%%s*%c", flags, conv->conv);
+        for (size_t w = 0; w < nw; w++)
+            gen_star_case(fmt, conv->kind, v, 1, gen_star_widths[w], 0);
+        if (!conv->precision)
+            continue;
+        snprintf(fmt, sizeof fmt, "%%%s.*%c", flags, conv->conv);
+        for (size_t p = 0; p < np; p++)
+            gen_star_case(fmt, conv->kind, v, 1, gen_star_precisions[p], 0);
+        snprintf(fmt, sizeof fmt, "%%%s*.*%c", flags, conv->conv);
+        for (size_t w = 0; w < nw; w++)
+            for (size_t p = 0; p < np; p++)
+                gen_star_case(fmt, conv->kind, v, 2, gen_star_widths[w],
+                              gen_star_precisions[p]);
+    }
+}
+
+static void run_star_generator(void)
+{
+    char flags[8];
+
+    for (size_t c = 0; c < COUNT(gen_convs); c++)
+        for (unsigned int mask = 0; mask < (1u << strlen(gen_convs[c].flags));
+             mask++) {
+            flag_subset(gen_convs[c].flags, mask, flags);
+            run_star_shapes(&gen_convs[c], flags);
+        }
+}
+
 static void run_generator(void)
 {
     char flags[8];
@@ -400,6 +485,7 @@ static void run_generator(void)
         }
     }
     run_length_generator();
+    run_star_generator();
     fclose(gen_kit);
 }
 
@@ -688,6 +774,20 @@ int main(void)
     check_kit("0x12", 4, 4, "%hhp", (void *)0x12);
     check_kit("%", 1, 1, "%ll%");
     check_kit("%", 1, 1, "%z%");
+
+    // * width and precision
+    check_kit("[   42]", 7, 7, "[%*d]", 5, 42);
+    check_kit("[42   ]", 7, 7, "[%*d]", -5, 42);
+    check_kit("ch", 2, 2, "%.*s", 2, "chanterelle");
+    check_kit("chanterelle", 11, 11, "%.*s", -1, "chanterelle");
+    check_kit("    0042", 8, 8, "%*.*d", 8, 4, 42);
+    check_kit("7     |", 7, 7, "%0*d|", -6, 7);
+    check_kit("", 0, 0, "%.*d", 0, 0);
+    check_kit("[  x]", 5, 5, "[%*c]", 3, 'x');
+    // decided: an INT_MIN width has no positive int, so it overflows
+    errno = 0;
+    CHECK_INT(kit_dprintf(-1, "%*d", INT_MIN, 1), -1);
+    CHECK_INT(errno, EOVERFLOW);
 
     // write errors return -1
     errno = 0;
