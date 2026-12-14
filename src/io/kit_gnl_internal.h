@@ -2,12 +2,15 @@
 #define KIT_GNL_INTERNAL_H
 
 // Private to the library: shared by the get_next_line functions.
+#include <limits.h>
 #include <stddef.h>
 
-// bytes asked of each read()
+// bytes asked of each read(); the KIT_GNL_BUFFER_SIZE CMake option sets it
 #ifndef KIT_GNL_BUFFER_SIZE
 #define KIT_GNL_BUFFER_SIZE 4096
 #endif
+_Static_assert(KIT_GNL_BUFFER_SIZE > 0 && KIT_GNL_BUFFER_SIZE <= INT_MAX,
+               "KIT_GNL_BUFFER_SIZE must be from 1 to INT_MAX");
 
 // the bytes of one fd left over after the last returned line: data[start]
 // to data[start + len], in one allocation of the size they had when saved
